@@ -81,7 +81,11 @@ export function createBoard(container) {
   container.append(grid, svg);
 
   /** safety: optional result of pieceSafety(fen), shows attacker/defender counts. */
-  function render({ fen, orientation = 'w', lastMove = null, badge = null, arrows = [], safety = null }) {
+  /** highlights: [{ square, color }] coloured squares illustrating the coach comment. */
+  function render({
+    fen, orientation = 'w', lastMove = null, badge = null, arrows = [], safety = null, highlights = [],
+  }) {
+    const highlightAt = Object.fromEntries(highlights.map((h) => [h.square, h.color]));
     const pieces = fenToPieces(fen);
     const cells = [];
     for (let y = 0; y < 8; y += 1) {
@@ -93,6 +97,12 @@ export function createBoard(container) {
         cell.className = `sq ${(file + rank) % 2 === 0 ? 'dark' : 'light'}`;
         cell.dataset.square = sq;
         if (lastMove && (sq === lastMove.from || sq === lastMove.to)) cell.classList.add('last');
+        if (highlightAt[sq]) {
+          const hl = document.createElement('span');
+          hl.className = 'hl';
+          hl.style.background = highlightAt[sq];
+          cell.append(hl);
+        }
         if (x === 0) cell.insertAdjacentHTML('beforeend', `<span class="coord rank">${rank + 1}</span>`);
         if (y === 7) cell.insertAdjacentHTML('beforeend', `<span class="coord file">${FILES[file]}</span>`);
         if (pieces[sq]) {
