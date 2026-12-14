@@ -60,7 +60,7 @@ test('explain: blunder hanging the queen', () => {
   assert.match(res.verdict.join(' '), /les Blancs perdent 8 points/);
   assert.match(res.details.join(' '), /elle peut être prise par le cavalier en c6/);
   assert.equal(res.best.san, 'Bc4');
-  assert.match(res.best.why, /^Avec ce coup, la position est équilibrée/);
+  assert.match(res.best.why, /rapporte 8 points de matériel de plus/);
   assert.match(res.best.details.join(' '), /développement/);
 });
 
@@ -90,6 +90,20 @@ test('explain: positional inaccuracy explains the eval in pawns', () => {
     after: { lines: [{ evaluation: cp(80), pv: ['h7h6', 'g5h4'] }] },
   });
   assert.match(res.verdict.join(' '), /passe de \+1\.9 à \+0\.8, en faveur des Noirs/);
-  assert.match(res.best.why, /environ 2 pions d'avance/);
+  assert.match(res.best.why, /garde un meilleur avantage \(\+1\.9 au lieu de \+0\.8\)/);
   assert.match(res.best.details.join(' '), /attaque le cavalier en c6/);
+});
+
+test('explain: nearly-best move in a decided game stays short and relative', () => {
+  const g = parsePgn('1. d4 e6 2. e4 Nc6 3. Nf3 Nf6 4. Nc3 Bb4 5. a3 Ba5 6. b4 Bb6 7. d5 exd5 8. exd5 Ne7 9. Bc4 c5 10. O-O d6 11. Bg5 h6 12. Bxf6 gxf6 13. Re1 cxb4 14. axb4 Kf8 15. Ne4 Bf5 16. Nxf6 Ng6 17. Re8+ Kg7 18. Rxd8 Bxd8 19. Nh5+');
+  const fen = g.positions[37]; // Black to move, in check
+  const res = explain({
+    fen, move: { uci: 'g7g8', color: 'b' }, info: { cls: 'excellent', loss: 1 },
+    before: { lines: [{ evaluation: cp(790), pv: ['g7f8'] }] },
+    after: { lines: [{ evaluation: cp(910), pv: ['h5f6'] }] },
+  });
+  assert.match(res.details.join(' '), /Le roi sort de l’échec en allant en g8/);
+  assert.equal(res.verdict.length, 0);
+  assert.match(res.best.why, /partie reste gagnée de toute façon|déjà très difficile/);
+  assert.match(res.best.details.join(' '), /sort de l’échec en allant en f8/);
 });

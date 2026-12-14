@@ -15,6 +15,9 @@ const DEVELOPMENT_MAX_MOVE = 15;
 const LINE_PLIES = 8;
 const MATERIAL_SWING = 2;
 const MAX_LISTED = 3;
+const NEARLY_BEST_LOSS = 5; // win% lost: "très bien" / "bon" moves get a short verdict
+const DECIDED_PAWNS = 5; // beyond this the game is decided
+const EQUAL_PAWNS = 0.3;
 
 const opp = (c) => (c === 'w' ? 'b' : 'w');
 const the = (p) => (FEMININE.has(p) ? 'la' : 'le');
@@ -78,6 +81,7 @@ function advantageWords(evaluation) {
 /** What a move does, in beginner terms. */
 export function describeMove(fen, uci) {
   const chess = new Chess(fen);
+  const wasInCheck = chess.inCheck();
   let move;
   try {
     move = chess.move(toMove(uci));
@@ -99,6 +103,11 @@ export function describeMove(fen, uci) {
     sentences.push(`${cap(the(move.piece))} ${NAMES[move.piece]} va de ${move.from} à ${to}.`);
   }
   if (move.promotion) sentences.push(`Le pion arrive au bout et se transforme en ${NAMES[move.promotion]} !`);
+  if (wasInCheck) {
+    if (move.piece === 'k') sentences.push(`Le roi sort de l’échec en allant en ${to}.`);
+    else if (move.captured) sentences.push('Il pare l’échec en prenant la pièce qui le donnait.');
+    else sentences.push('Il pare l’échec en s’interposant.');
+  }
 
   const moveNumber = Number(fen.split(' ')[5]);
   const backRank = color === 'w' ? '1' : '8';
@@ -210,28 +219,49 @@ export function explain({ fen, move, info, before, after }) {
   const replyText = reply.sans.length ? ` (${reply.sans.join(' ')}…)` : '';
   const playedDelta = materialDelta(fen, [move.uci, ...replyPv], color);
   const bestDelta = materialDelta(fen, bestPv, color);
+  const materialGap = bestDelta - playedDelta;
   const replyInfo = replySentence(played.fenAfter, replyPv);
+  const isNearlyBest = info.loss < NEARLY_BEST_LOSS;
 
   if (isMateFor(afterEval, opp(color))) {
     out.verdict.push(`Problème : l’adversaire a maintenant un mat en ${afterEval.moves}${replyText}.`);
   } else if (isMateFor(bestEval, color)) {
     out.verdict.push(`Dommage : il y avait un mat en ${bestEval.moves} à jouer.`);
-  } else if (bestDelta - playedDelta >= MATERIAL_SWING && playedDelta <= -1) {
+  } else if (isNearlyBest) {
+    // Nothing to add: the best-move box ("Un peu plus précis") says it all.
+  } else if (materialGap >= MATERIAL_SWING && playedDelta <= -1) {
     if (replyInfo) out.verdict.push(replyInfo);
     out.verdict.push(`Au bout de la suite${replyText}, ${SIDE[color]} perdent ${materialWord(-playedDelta)}.`);
-  } else if (bestDelta - playedDelta >= MATERIAL_SWING) {
-    out.verdict.push(`Ce coup laisse passer un gain de ${materialWord(bestDelta - playedDelta)}.`);
+  } else if (materialGap >= MATERIAL_SWING) {
+    out.verdict.push(`Ce coup laisse passer un gain de ${materialWord(materialGap)}.`);
   } else if (bestEval && afterEval) {
     out.verdict.push(`Pas de perte de matériel, mais c’est moins précis : l’évaluation passe de ${formatEval(bestEval)} à ${formatEval(afterEval)}, en faveur ${color === 'w' ? 'des Noirs' : 'des Blancs'}.`);
     if (replyInfo) out.verdict.push(replyInfo);
   }
 
-  // The engine's best move.
+  // The engine's best move, explained relative to the move played.
   if (!best) return out;
-  let why;
-  if (isMateFor(bestEval, color)) why = `il force le mat en ${bestEval.moves}.`;
-  else if (bestDelta >= MATERIAL_SWING) why = `il gagne ${materialWord(bestDelta)}.`;
-  else why = `avec ce coup, ${advantageWords(bestEval)}.`;
-  out.best = { san: bestSan, why: cap(why), details: best.sentences, line: playLine(fen, bestPv, 6).sans };
+  out.best = {
+    san: bestSan,
+    why: bestWhy({ color, bestEval, afterEval, materialGap, bestSan }),
+    details: best.sentences,
+    line: playLine(fen, bestPv, 6).sans,
+  };
   return out;
+}
+
+/** Why the best move beats the move played, in one sentence. */
+function bestWhy({ color, bestEval, afterEval, materialGap, bestSan }) {
+  if (isMateFor(bestEval, color)) return `Il force le mat en ${bestEval.moves}.`;
+  if (materialGap >= MATERIAL_SWING) return `Il rapporte ${materialWord(materialGap)} de plus.`;
+  if (!bestEval || !afterEval) return `${bestSan} était plus précis.`;
+  const sign = color === 'w' ? 1 : -1;
+  const toPawns = (ev) => (ev.kind === 'mate' ? (ev.side === color ? 99 : -99) : (sign * ev.cp) / 100);
+  const mine = toPawns(bestEval);
+  const values = `${formatEval(bestEval)} au lieu de ${formatEval(afterEval)}`;
+  if (mine >= DECIDED_PAWNS) return `La partie reste gagnée de toute façon ; ${bestSan} était juste un peu plus net (${values}).`;
+  if (mine <= -DECIDED_PAWNS) return `La position était déjà très difficile ; ${bestSan} résistait un peu mieux (${values}).`;
+  if (mine >= EQUAL_PAWNS) return `Il garde un meilleur avantage (${values}).`;
+  if (mine <= -EQUAL_PAWNS) return `Il limite l’avantage adverse (${values}).`;
+  return `Il garde l’équilibre (${values}).`;
 }
