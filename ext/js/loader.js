@@ -22,9 +22,15 @@ export async function loadFromParams(params) {
   return null;
 }
 
+/** True inside the Chrome extension, false on the hosted web page (no chess.com access there). */
+const isExtension = () => typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
+
 export async function loadFromInput(text) {
   const value = text.trim();
   if (!value) throw new Error('Colle un lien de partie chess.com ou un PGN.');
+  if (parseGameUrl(value) && !isExtension()) {
+    throw new Error('Les liens chess.com ne marchent qu’avec l’extension. Ici, colle le PGN : sur chess.com, Partager → PGN → Copier.');
+  }
   const fromUrl = await fromChesscomUrl(value);
   return fromUrl || parsePgn(value);
 }
