@@ -12,21 +12,13 @@
     <h1>♞ Bilan de partie</h1>
     <span id="status" class="muted"></span>
     <div class="toolbar">
-      <label class="toggle" title="Cacher le meilleur coup pour essayer de le trouver soi-même (touche M)">
+      <label class="toggle" title="Cacher le meilleur coup et sa flèche bleue pour essayer de le trouver soi-même (touche M)">
         <input type="checkbox" id="show-best" checked> Meilleur coup <kbd>M</kbd>
       </label>
       <label class="toggle" title="Sur chaque pièce : chiffre rouge = nombre de pièces adverses qui l'attaquent, chiffre vert = nombre de pièces qui la protègent. Case rouge = pièce en danger.">
         <input type="checkbox" id="show-safety"> Attaques / défenses
       </label>
       <span id="safety-legend" class="legend" hidden><b class="att">2</b> attaquants · <b class="def">1</b> défenseur · <span class="danger-chip"></span> en danger</span>
-      <label title="Flèches du coach (idée, menace, réponse adverse) et/ou flèche verte du meilleur coup">Flèches
-        <select id="arrows">
-          <option value="coach">Coach</option>
-          <option value="best">Meilleur coup</option>
-          <option value="both">Les deux</option>
-          <option value="off">Aucune</option>
-        </select>
-      </label>
       <label>Profondeur
         <select id="depth">
           <option value="10">10 (rapide)</option>

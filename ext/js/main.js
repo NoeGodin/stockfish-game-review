@@ -57,10 +57,14 @@ function accuracyFor(color) {
   return gameAccuracy(values);
 }
 
-const arrowMode = () => $('arrows').value; // coach | best | both | off
-const wantsCoachArrows = () => ['coach', 'both'].includes(arrowMode());
-const wantsBestArrow = () => ['best', 'both'].includes(arrowMode());
 const toArrow = (uci, color) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), color });
+
+/** Coach arrows, plus the blue best-move arrow; arrows revealing my moves only while "M" is on. */
+function boardArrows(coach, best, showBest) {
+  const arrows = coach ? coach.arrows.filter((a) => showBest || !a.spoiler) : [];
+  if (showBest && best && !arrows.some((a) => a.from === best.from && a.to === best.to)) arrows.push(best);
+  return arrows;
+}
 
 /** Coach sentence + visuals for move `idx` of the game. */
 function coachFor(idx, showBest) {
@@ -74,6 +78,7 @@ function coachFor(idx, showBest) {
     before: results[idx],
     after: results[idx + 1],
     showBest,
+    ply: idx,
     isRecapture: idx > 0 && Boolean(game.moves[idx].captured) && Boolean(game.moves[idx - 1].captured)
       && game.moves[idx - 1].to === game.moves[idx].to,
   });
@@ -116,8 +121,8 @@ function renderVariationMode() {
     fen,
     orientation,
     lastMove: move,
-    arrows: coach && wantsCoachArrows() ? coach.arrows : [],
-    highlights: coach && wantsCoachArrows() ? coach.squares : [],
+    arrows: boardArrows(coach, null, true),
+    highlights: coach ? coach.squares : [],
     badge: v.step === 1 ? { square: move.to, cls: 'best' } : null,
     safety: $('show-safety').checked ? pieceSafety(fen) : null,
   });
@@ -139,22 +144,20 @@ function render() {
   const before = ply > 0 ? results[ply - 1] : null;
   const showBest = $('show-best').checked;
   const coach = coachFor(ply - 1, showBest);
-  const arrows = coach && wantsCoachArrows() ? [...coach.arrows] : [];
-  if (wantsBestArrow() && showBest && info && !GOOD_CLASSES.includes(info.cls) && before && before.best) {
-    arrows.push(toArrow(before.best, COLORS.better));
-  }
+  const best = info && !GOOD_CLASSES.includes(info.cls) && before && before.best ? toArrow(before.best, COLORS.best) : null;
+  const arrows = boardArrows(coach, best, showBest);
   const now = results[ply];
   board.render({
     fen,
     orientation,
     lastMove: last,
     arrows,
-    highlights: coach && wantsCoachArrows() ? coach.squares : [],
+    highlights: coach ? coach.squares : [],
     badge: info && last ? { square: last.to, cls: info.cls } : null,
     safety: $('show-safety').checked ? pieceSafety(fen) : null,
   });
   renderComment($('comment'), {
-    game, results, infos, opening: state.openingAt[ply], current: ply, showBest, coach,
+    game, results, infos, opening: state.openingAt[ply], current: ply, showBest, coach, me: orientation,
   });
   renderEngineLines($('lines'), { fen, result: now, hidden: !showBest });
   renderSidePanels(fen, now);
@@ -320,11 +323,6 @@ function bindControls() {
   $('depth').onchange = () => {
     localStorage.setItem('depth', $('depth').value);
     if (state) runAnalysis();
-  };
-  $('arrows').value = localStorage.getItem('arrows') || 'coach';
-  $('arrows').onchange = () => {
-    localStorage.setItem('arrows', $('arrows').value);
-    scheduleRender();
   };
   $('comment').onclick = (e) => {
     const action = e.target.closest('[data-action]');
