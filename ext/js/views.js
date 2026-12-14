@@ -42,7 +42,7 @@ export function renderMoveList(root, { game, infos, current }) {
   else if (cell.bottom > box.bottom - margin) root.scrollTop += cell.bottom - (box.bottom - margin);
 }
 
-export function renderComment(root, { game, results, infos, opening, current }) {
+export function renderComment(root, { game, results, infos, opening, current, showBest = true }) {
   if (current === 0) {
     root.innerHTML = `<p class="muted">Position de départ. Utilise ← → pour parcourir la partie.</p>`;
     return;
@@ -61,19 +61,25 @@ export function renderComment(root, { game, results, infos, opening, current }) 
   const evalAfter = after && after.lines[0] ? formatEval(after.lines[0].evaluation) : '';
   let html = `<div class="comment-head">${badgeHtml(info.cls)}<span><b>${prefix} ${esc(move.san)}</b> <span style="color:${c.color}">${c.phrase}</span></span><span class="comment-eval">${evalAfter}</span></div>`;
   if (info.cls === 'book' && opening) html += `<p class="muted">${esc(opening.eco)} · ${esc(opening.name)}</p>`;
-  html += text.played.map((t) => `<p>${esc(t)}</p>`).join('');
-  if (text.best) {
+  html += `<ul class="explain-list">${text.played.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  if (text.best && !showBest) {
+    html += '<div class="hidden-best">Meilleur coup caché — cherche-le, puis appuie sur <kbd>M</kbd> pour vérifier.</div>';
+  } else if (text.best) {
     html += `<div class="best-box">
-      <div class="best-title">${badgeHtml('best')}<span>Meilleur coup : <b class="best-move">${esc(text.bestSan)}</b></span></div>
-      ${text.best.map((t) => `<p>${esc(t)}</p>`).join('')}
-      <p class="muted small">Suite : ${esc(text.bestLine.join(' '))}</p>
+      <div class="best-title">${badgeHtml('best')}<span>Il fallait jouer <b class="best-move">${esc(text.bestSan)}</b></span></div>
+      <ul class="explain-list">${text.best.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+      <p class="muted small">Suite possible : ${esc(numberMoves(game.positions[idx], text.bestLine))}</p>
     </div>`;
   }
   html += `<p class="muted small">Chances de gain perdues : ${info.loss.toFixed(1)} % · Précision du coup : ${info.accuracy.toFixed(0)} %</p>`;
   root.innerHTML = html;
 }
 
-export function renderEngineLines(root, { fen, result }) {
+export function renderEngineLines(root, { fen, result, hidden = false }) {
+  if (hidden) {
+    root.innerHTML = '<p class="muted small">Masqué pour ne pas dévoiler la suite (touche <kbd>M</kbd>).</p>';
+    return;
+  }
   if (!result) {
     root.innerHTML = '<p class="muted">Calcul…</p>';
     return;
@@ -85,9 +91,9 @@ export function renderEngineLines(root, { fen, result }) {
   root.innerHTML = result.lines.map((line, i) => `
     <div class="line">
       <div class="line-head"><span class="line-eval">${formatEval(line.evaluation)}</span>
-        <span class="muted">${i === 0 ? 'Meilleure suite' : `Alternative ${i}`} · ${esc(describeEval(line.evaluation))}</span></div>
+        <span class="muted">${i === 0 ? 'Meilleure suite' : `Alternative ${i}`} · ${esc(describeEval(line.evaluation))} · prof. ${line.depth}</span></div>
       <div class="line-moves">${esc(numberMoves(fen, pvToSan(fen, line.pv, 8)))}</div>
-    </div>`).join('') + `<p class="muted small">Profondeur ${result.lines[0].depth}</p>`;
+    </div>`).join('');
 }
 
 export function renderEvalBar(root, { evaluation, orientation }) {
@@ -139,7 +145,7 @@ function playerHtml(color, headers, captured, advantage) {
   const elo = color === 'w' ? headers.WhiteElo : headers.BlackElo;
   const victimColor = color === 'w' ? 'b' : 'w';
   const icons = captured.map((p, i) => `<img src="assets/pieces/${victimColor}${p.toUpperCase()}.svg" alt="" class="${i > 0 && captured[i - 1] === p ? 'same' : ''}">`).join('');
-  return `<span class="player-dot ${color}"></span>
+  return `<img class="avatar" src="assets/pieces/${color}K.svg" alt="">
     <span class="player-name">${esc(name || (color === 'w' ? 'Blancs' : 'Noirs'))}</span>
     ${elo ? `<span class="muted">(${esc(elo)})</span>` : ''}
     <span class="captured">${icons}</span>

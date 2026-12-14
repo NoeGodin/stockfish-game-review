@@ -12,6 +12,13 @@
     <h1>♞ Bilan de partie</h1>
     <span id="status" class="muted"></span>
     <div class="toolbar">
+      <label class="toggle" title="Cacher le meilleur coup pour essayer de le trouver soi-même (touche M)">
+        <input type="checkbox" id="show-best" checked> Meilleur coup <kbd>M</kbd>
+      </label>
+      <label class="toggle" title="Sur chaque pièce : chiffre rouge = nombre de pièces adverses qui l'attaquent, chiffre vert = nombre de pièces qui la protègent. Case rouge = pièce en danger.">
+        <input type="checkbox" id="show-safety"> Attaques / défenses
+      </label>
+      <span id="safety-legend" class="legend" hidden><b class="att">2</b> attaquants · <b class="def">1</b> défenseur · <span class="danger-chip"></span> en danger</span>
       <label>Profondeur
         <select id="depth">
           <option value="10">10 (rapide)</option>
@@ -20,8 +27,7 @@
           <option value="22">22 (lent)</option>
         </select>
       </label>
-      <label><input type="checkbox" id="show-engine"> Flèche du meilleur coup</label>
-      <button id="new-game" type="button">Autre partie</button>
+      <button id="new-game" type="button" aria-expanded="false">Autre partie</button>
     </div>
   </header>
 
@@ -32,19 +38,35 @@
       <h2>Analyser une partie</h2>
       <p class="muted">Colle un lien chess.com (<code>https://www.chess.com/game/live/…</code>) ou un PGN.</p>
       <textarea id="load-input" rows="8" placeholder="https://www.chess.com/game/live/123456789  ou  1. e4 e5 2. Nf3 …"></textarea>
-      <button type="submit">Analyser</button>
+      <div class="loader-actions">
+        <button type="submit" class="primary">Analyser</button>
+        <button type="button" id="loader-close" hidden>Fermer</button>
+      </div>
       <p id="load-error" class="error-text"></p>
     </form>
   </section>
 
   <main id="app" hidden>
-    <div class="left">
-      <div id="player-top" class="player-row"></div>
-      <div class="board-wrap">
-        <div id="evalbar" class="evalbar"><div class="evalbar-white"></div><span class="evalbar-label"></span></div>
-        <div id="board"></div>
+    <section class="board-area">
+      <div id="player-top" class="player-row top"></div>
+      <div id="evalbar" class="evalbar"><div class="evalbar-white"></div><span class="evalbar-label"></span></div>
+      <div id="board"></div>
+      <div id="player-bottom" class="player-row bottom"></div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="comment" class="active" aria-selected="true">💡 Explication</button>
+        <button type="button" role="tab" data-tab="summary" aria-selected="false">📊 Résumé</button>
       </div>
-      <div id="player-bottom" class="player-row"></div>
+      <div id="comment" class="tab-panel" role="tabpanel"></div>
+      <div id="summary" class="tab-panel" role="tabpanel" hidden></div>
+      <div id="graph" title="Évolution de l'avantage. Clique pour aller à un coup."></div>
+      <div class="engine">
+        <h3>Suites de Stockfish <span class="help" title="Ce que jouerait le moteur depuis la position affichée. Le chiffre = avantage en pions (+ Blancs, − Noirs ; M3 = mat en 3).">?</span></h3>
+        <div id="lines"></div>
+      </div>
+      <div id="moves" class="moves"></div>
       <div class="controls">
         <button id="first" title="Début (↑)">⏮</button>
         <button id="prev" title="Précédent (←)">◀</button>
@@ -52,24 +74,7 @@
         <button id="last" title="Fin (↓)">⏭</button>
         <button id="flip" title="Retourner (f)">⇅</button>
       </div>
-      <div id="graph"></div>
-    </div>
-    <div class="right">
-      <div class="card tabs-card">
-        <div class="tabs" role="tablist">
-          <button type="button" role="tab" data-tab="comment" class="active" aria-selected="true">💡 Explication</button>
-          <button type="button" role="tab" data-tab="summary" aria-selected="false">📊 Résumé</button>
-        </div>
-        <div id="comment" class="tab-panel" role="tabpanel"></div>
-        <div id="summary" class="tab-panel" role="tabpanel" hidden></div>
-      </div>
-      <div class="card engine-card">
-        <h3>Ce que jouerait Stockfish ici</h3>
-        <p class="muted small help">Suites conseillées depuis la position affichée. Le chiffre = avantage en pions (+ Blancs, − Noirs ; M3 = mat en 3).</p>
-        <div id="lines"></div>
-      </div>
-      <div id="moves" class="card moves"></div>
-    </div>
+    </aside>
   </main>
   <script type="module" src="js/main.js"></script>
 </body>

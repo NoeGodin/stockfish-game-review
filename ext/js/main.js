@@ -3,6 +3,7 @@ import { classifyMove, gameAccuracy } from '../lib/classify.js';
 import { Engine } from '../lib/engine.js';
 import { terminalStatus } from '../lib/game.js';
 import { findSacrifice } from '../lib/sacrifice.js';
+import { pieceSafety } from '../lib/safety.js';
 import { loadOpeningBook } from '../lib/openings.js';
 import { createBoard } from './board.js';
 import { createGraph } from './graph.js';
@@ -14,7 +15,6 @@ import {
 const ENGINE_URL = 'vendor/stockfish/stockfish-19-lite-single.js';
 const DEFAULT_DEPTH = 14;
 const ARROW_BEST = '#15781b';
-const ARROW_ENGINE = '#2f6fc9';
 const GOOD_CLASSES = ['brilliant', 'best', 'great', 'book'];
 
 const $ = (id) => document.getElementById(id);
@@ -64,22 +64,25 @@ function render() {
   const info = ply > 0 ? infos[ply - 1] : null;
   const arrows = [];
   const before = ply > 0 ? results[ply - 1] : null;
-  if (info && !GOOD_CLASSES.includes(info.cls) && before && before.best) {
+  const showBest = $('show-best').checked;
+  if (showBest && info && !GOOD_CLASSES.includes(info.cls) && before && before.best) {
     arrows.push({ from: before.best.slice(0, 2), to: before.best.slice(2, 4), color: ARROW_BEST });
   }
   const now = results[ply];
-  if ($('show-engine').checked && now && now.best) {
-    arrows.push({ from: now.best.slice(0, 2), to: now.best.slice(2, 4), color: ARROW_ENGINE });
-  }
   board.render({
-    fen, orientation, lastMove: last, arrows, badge: info && last ? { square: last.to, cls: info.cls } : null,
+    fen,
+    orientation,
+    lastMove: last,
+    arrows,
+    badge: info && last ? { square: last.to, cls: info.cls } : null,
+    safety: $('show-safety').checked ? pieceSafety(fen) : null,
   });
   renderEvalBar($('evalbar'), { evaluation: evalOf(now), orientation });
   renderPlayers($('player-top'), $('player-bottom'), { fen, headers: game.headers, orientation });
   graph.render({ evals: game.positions.map((_, i) => evalOf(results[i])), infos, current: ply });
   renderMoveList($('moves'), { game, infos, current: ply });
-  renderComment($('comment'), { game, results, infos, opening: state.openingAt[ply], current: ply });
-  renderEngineLines($('lines'), { fen, result: now });
+  renderComment($('comment'), { game, results, infos, opening: state.openingAt[ply], current: ply, showBest });
+  renderEngineLines($('lines'), { fen, result: now, hidden: !showBest });
   const done = results.filter(Boolean).length;
   renderSummary($('summary'), {
     headers: game.headers,
@@ -161,7 +164,7 @@ async function start(game) {
   state = {
     game, isBook, openingAt, results: [], infos: [], ply: 0, orientation: 'w', runId: null,
   };
-  $('loader').hidden = true;
+  setLoaderOpen(false);
   $('app').hidden = false;
   $('error').hidden = true;
   const { White, Black } = game.headers;
@@ -170,13 +173,34 @@ async function start(game) {
   runAnalysis();
 }
 
+/** The loader is the start screen, then an overlay toggled by "Autre partie". */
+function setLoaderOpen(open) {
+  const loader = $('loader');
+  loader.hidden = !open;
+  loader.classList.toggle('overlay', Boolean(state));
+  $('loader-close').hidden = !state;
+  $('new-game').setAttribute('aria-expanded', String(open));
+  if (open) $('load-input').focus();
+}
+
 function bindControls() {
   $('first').onclick = () => goTo(0);
   $('prev').onclick = () => goTo(state.ply - 1);
   $('next').onclick = () => goTo(state.ply + 1);
   $('last').onclick = () => goTo(Infinity);
   $('flip').onclick = () => { state.orientation = state.orientation === 'w' ? 'b' : 'w'; scheduleRender(); };
-  $('show-engine').onchange = scheduleRender;
+  $('show-best').checked = localStorage.getItem('showBest') !== '0';
+  $('show-best').onchange = () => {
+    localStorage.setItem('showBest', $('show-best').checked ? '1' : '0');
+    scheduleRender();
+  };
+  $('show-safety').checked = localStorage.getItem('showSafety') === '1';
+  $('safety-legend').hidden = !$('show-safety').checked;
+  $('show-safety').onchange = () => {
+    localStorage.setItem('showSafety', $('show-safety').checked ? '1' : '0');
+    $('safety-legend').hidden = !$('show-safety').checked;
+    scheduleRender();
+  };
   $('depth').value = String(savedDepth());
   $('depth').onchange = () => {
     localStorage.setItem('depth', $('depth').value);
@@ -196,8 +220,11 @@ function bindControls() {
       });
     };
   });
-  $('new-game').onclick = () => { $('loader').hidden = false; };
+  $('new-game').onclick = () => setLoaderOpen($('loader').hidden);
+  $('loader-close').onclick = () => setLoaderOpen(false);
+  $('loader').onclick = (e) => { if (e.target === $('loader') && state) setLoaderOpen(false); };
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state) setLoaderOpen(false);
     if (!state || e.target.matches('textarea, input, select')) return;
     const actions = {
       ArrowLeft: () => goTo(state.ply - 1),
@@ -207,6 +234,8 @@ function bindControls() {
       ArrowDown: () => goTo(Infinity),
       End: () => goTo(Infinity),
       f: () => $('flip').click(),
+      m: () => $('show-best').click(),
+      M: () => $('show-best').click(),
     };
     if (actions[e.key]) {
       e.preventDefault();
