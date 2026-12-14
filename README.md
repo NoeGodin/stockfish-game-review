@@ -21,6 +21,8 @@ Garde ce dossier : si tu le supprimes, l'extension disparaît.
 
 Ouvre une partie terminée sur chess.com, clique **📊 Bilan gratuit** en bas à droite.
 
+Raccourcis : ← → coups · ↑ ↓ début/fin · `B` voir le meilleur coup (puis ← → dans la suite, Échap pour revenir) · `M` cacher/montrer le meilleur coup · `F` retourner l'échiquier.
+
 ## Licence
 
 GPL-3.0 (voir `LICENSE`). Inclut Stockfish.js (GPLv3), chess.js (BSD-2), pièces cburnett (CC BY-SA 3.0), ouvertures lichess (CC0).
