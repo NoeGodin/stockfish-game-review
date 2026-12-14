@@ -31,5 +31,8 @@ export function gameFromChesscom(json) {
   if (g.type && g.type !== 'chess') throw new Error(`Variante non supportée: ${g.typeName || g.type}`);
   const headers = { ...(g.pgnHeaders || {}) };
   const startFen = g.initialSetup || headers.FEN || undefined;
-  return { headers, ...buildGame(startFen, decodeTcn(g.moveList)) };
+  // chess.com puts the logged-in viewer at the bottom: that is "me" for the coach.
+  const bottom = json.players && json.players.bottom;
+  const myColor = bottom && bottom.color === 'black' ? 'b' : 'w';
+  return { headers, myColor, ...buildGame(startFen, decodeTcn(g.moveList)) };
 }

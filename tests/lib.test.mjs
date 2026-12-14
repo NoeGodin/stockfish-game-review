@@ -27,6 +27,7 @@ test('gameFromChesscom replays the full game', () => {
   assert.equal(game.moves.length, fixture.game.plyCount);
   assert.equal(game.positions.length, fixture.game.plyCount + 1);
   assert.equal(game.headers.White, 'WhitePlayer');
+  assert.equal(game.myColor, 'w'); // players.bottom is White in the fixture
 });
 
 test('gameFromChesscom refuses unfinished games', () => {

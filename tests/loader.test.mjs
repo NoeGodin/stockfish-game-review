@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadFromInput } from '../ext/js/loader.js';
+import { colorOf, loadFromInput } from '../ext/js/loader.js';
 
 const PGN = `[Event "Live Chess"]
 [White "Prof_Zizi"]
@@ -24,4 +24,11 @@ test('a lone chess.com link outside the extension asks for the PGN', async () =>
 
 test('empty input is rejected', async () => {
   await assert.rejects(loadFromInput('   '), /Colle/);
+});
+
+test('the username picks the side to orient the board and the coach', async () => {
+  assert.equal((await loadFromInput(PGN, 'joannachmielecka')).myColor, 'b');
+  assert.equal((await loadFromInput(PGN, 'prof_zizi')).myColor, 'w');
+  assert.equal((await loadFromInput(PGN, '')).myColor, null);
+  assert.equal(colorOf({ White: 'a', Black: 'b' }, 'someone'), null);
 });
