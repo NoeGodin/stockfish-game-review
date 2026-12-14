@@ -1,5 +1,5 @@
 // Analysis page controller.
-import { classifyMove, gameAccuracy } from '../lib/classify.js';
+import { CLASSES, classifyMove, gameAccuracy } from '../lib/classify.js';
 import { Engine } from '../lib/engine.js';
 import { buildGame, terminalStatus } from '../lib/game.js';
 import { COLORS, coachComment } from '../lib/motifs.js';
@@ -16,6 +16,7 @@ import {
 const ENGINE_URL = 'vendor/stockfish/stockfish-19-lite-single.js';
 const DEFAULT_DEPTH = 14;
 const GOOD_CLASSES = ['brilliant', 'best', 'great', 'book'];
+const BAD_CLASSES = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const BEST_LINE_PLIES = 10;
 
 const $ = (id) => document.getElementById(id);
@@ -58,6 +59,12 @@ function accuracyFor(color) {
 }
 
 const toArrow = (uci, color) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), color });
+
+/** Coach squares; on a bad move they take the colour of its grade (like the move badge). */
+function coachSquares(coach, cls) {
+  if (!BAD_CLASSES.includes(cls)) return coach.squares;
+  return coach.squares.map((sq) => ({ ...sq, color: CLASSES[cls].color }));
+}
 
 /** Coach arrows, plus the blue best-move arrow; arrows revealing my moves only while "M" is on. */
 function boardArrows(coach, best, showBest) {
@@ -154,7 +161,7 @@ function render() {
     orientation,
     lastMove: last,
     arrows,
-    highlights: coach ? coach.squares : [],
+    highlights: coach ? coachSquares(coach, info.cls) : [],
     badge: info && last ? { square: last.to, cls: info.cls } : null,
     safety: $('show-safety').checked ? pieceSafety(fen) : null,
   });
