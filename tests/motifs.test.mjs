@@ -56,8 +56,8 @@ test('captured a vulnerable piece, escaped, defended, threatened', () => {
   const defend = coachComment({ fen: pos('1. e4 e5 2. Nf3', 3), uci: 'b8c6', me: 'b', cls: 'book', before: cp(30), after: cp(30) });
   assert.equal(defend.text, 'Ce coup protège votre pion attaqué.');
   assert.equal(defend, defend);
-  const threat = coachComment({ fen: pos('1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Nf6', 8), uci: 'd4c6', me: 'w', cls: 'good', before: cp(30), after: cp(20) });
-  assert.ok(threat);
+  const threat = coachComment({ fen: pos('1. e4 d5 2. exd5 Qxd5', 4), uci: 'b1c3', me: 'w', cls: 'best', before: cp(30), after: cp(30), ply: 4 });
+  assert.equal(threat.text, 'Vous menacez de prendre la dame adverse.');
   const vuln = coachComment({ fen: pos('1. e4 e5 2. Qh5 Nc6 3. Qxe5+', 5), uci: 'c6e5', me: 'b', cls: 'best', before: cp(-900, ['c6e5']), after: cp(-900) });
   assert.equal(vuln.text, 'Vous avez capturé une dame vulnérable.');
 });
@@ -163,4 +163,9 @@ test('a pin the opponent could make anyway is not blamed on the move (14.axb4)',
   const after = { lines: [{ evaluation: { kind: 'cp', cp: 230 }, pv: ['e8f8'] }, { evaluation: { kind: 'cp', cp: 250 }, pv: ['c8g4'] }] };
   const c = coachComment({ fen: at(26), uci: 'a3b4', me: 'w', cls: 'inaccuracy', before: cp(281, ['c3e4']), after });
   assert.notEqual((c || {}).motif, 'allowsPin');
+});
+
+test('no threat announced when the attacker can just be taken (13...cxb4 axb4)', () => {
+  const c = coachComment({ fen: at(25), uci: 'c5b4', me: 'w', cls: 'excellent', before: cp(248, ['e8g8']), after: cp(281, ['a3b4']) });
+  assert.notEqual((c || {}).motif, 'threatens');
 });

@@ -16,6 +16,7 @@ const FEMININE = new Set(['r', 'q']);
 const BAD_CLASSES = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const FILES = 'abcdefgh';
 const CENTER = ['d4', 'e4', 'd5', 'e5'];
+const BISHOP_HOMES = ['c1', 'f1', 'c8', 'f8']; // "frees the bishop" is about developing it
 const DIRS = {
   b: [[1, 1], [1, -1], [-1, 1], [-1, -1]],
   r: [[1, 0], [-1, 0], [0, 1], [0, -1]],
@@ -519,6 +520,9 @@ const GOOD = {
   },
 
   threatens(c) {
+    // No threat when the attacker can simply be taken first (e.g. 13...cxb4, answered by axb4).
+    const self = c.safetyAfter[c.move.to];
+    if (self && self.inDanger) return null;
     const targets = Object.entries(c.safetyAfter)
       .filter(([, info]) => info.color !== c.move.color && info.inDanger && info.type !== 'p'
         && info.attackers.some((a) => a.square === c.move.to))
@@ -559,7 +563,7 @@ const GOOD = {
     const before = new Chess(c.fen);
     for (const row of c.chess.board()) {
       for (const p of row) {
-        if (!p || p.color !== c.move.color || p.type !== 'b') continue;
+        if (!p || p.color !== c.move.color || p.type !== 'b' || !BISHOP_HOMES.includes(p.square)) continue;
         const was = new Set(slidingReach(before, p.square, 'b').filter((sq) => !before.get(sq)));
         const gained = slidingReach(c.chess, p.square, 'b').filter((sq) => !was.has(sq) && !c.chess.get(sq));
         if (gained.length < 2) continue;
