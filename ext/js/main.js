@@ -1,11 +1,11 @@
 // Analysis page controller.
-import { CLASSES, classifyMove, gameAccuracy } from '../lib/classify.js';
+import { gameAccuracy } from '../lib/classify.js';
 import { Engine } from '../lib/engine.js';
 import { buildGame, terminalStatus } from '../lib/game.js';
-import { COLORS, coachComment } from '../lib/motifs.js';
-import { findSacrifice } from '../lib/sacrifice.js';
+import { coachComment } from '../lib/motifs.js';
 import { pieceSafety } from '../lib/safety.js';
 import { loadOpeningBook } from '../lib/openings.js';
+import { boardArrows, classifyAt, computeBook, moveView } from '../lib/review.js';
 import { createBoard } from './board.js';
 import { createGraph } from './graph.js';
 import { loadFromInput, loadFromParams } from './loader.js';
@@ -15,8 +15,6 @@ import {
 
 const ENGINE_URL = 'vendor/stockfish/stockfish-19-lite-single.js';
 const DEFAULT_DEPTH = 14;
-const GOOD_CLASSES = ['brilliant', 'best', 'great', 'book'];
-const BAD_CLASSES = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const BEST_LINE_PLIES = 10;
 
 const $ = (id) => document.getElementById(id);
@@ -33,20 +31,6 @@ function savedDepth() {
   return [10, 14, 18, 22].includes(v) ? v : DEFAULT_DEPTH;
 }
 
-function computeBook(game, book) {
-  let inBook = true;
-  let opening = book.lookup(game.positions[0]);
-  const openingAt = [opening];
-  const isBook = game.moves.map((m, i) => {
-    const hit = book.lookup(game.positions[i + 1]);
-    inBook = inBook && Boolean(hit);
-    if (hit) opening = hit;
-    openingAt.push(opening);
-    return inBook;
-  });
-  return { isBook, openingAt };
-}
-
 function evalOf(result) {
   return result && result.lines[0] ? result.lines[0].evaluation : undefined;
 }
@@ -56,39 +40,6 @@ function accuracyFor(color) {
     .map((info, i) => (info && state.game.moves[i].color === color ? info.accuracy : null))
     .filter((v) => v != null);
   return gameAccuracy(values);
-}
-
-const toArrow = (uci, color) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), color });
-
-/** Coach squares; on a bad move they take the colour of its grade (like the move badge). */
-function coachSquares(coach, cls) {
-  if (!BAD_CLASSES.includes(cls)) return coach.squares;
-  return coach.squares.map((sq) => ({ ...sq, color: CLASSES[cls].color }));
-}
-
-/** Coach arrows, plus the blue best-move arrow; arrows revealing my moves only while "M" is on. */
-function boardArrows(coach, best, showBest) {
-  const arrows = coach ? coach.arrows.filter((a) => showBest || !a.spoiler) : [];
-  if (showBest && best && !arrows.some((a) => a.from === best.from && a.to === best.to)) arrows.push(best);
-  return arrows;
-}
-
-/** Coach sentence + visuals for move `idx` of the game. */
-function coachFor(idx, showBest) {
-  const { game, results, infos } = state;
-  if (idx < 0 || !infos[idx]) return null;
-  return coachComment({
-    fen: game.positions[idx],
-    uci: game.moves[idx].uci,
-    me: state.orientation,
-    cls: infos[idx].cls,
-    before: results[idx],
-    after: results[idx + 1],
-    showBest,
-    ply: idx,
-    isRecapture: idx > 0 && Boolean(game.moves[idx].captured) && Boolean(game.moves[idx - 1].captured)
-      && game.moves[idx - 1].to === game.moves[idx].to,
-  });
 }
 
 function renderSidePanels(fen, now) {
@@ -148,20 +99,16 @@ function render() {
   const fen = game.positions[ply];
   const last = ply > 0 ? game.moves[ply - 1] : null;
   const info = ply > 0 ? infos[ply - 1] : null;
-  const before = ply > 0 ? results[ply - 1] : null;
   const showBest = $('show-best').checked;
-  const coach = coachFor(ply - 1, showBest);
-  // Better move: blue for mine, green for the opponent's (so it never looks like my answer).
-  const bestColor = last && last.color === orientation ? COLORS.best : COLORS.theirBest;
-  const best = info && !GOOD_CLASSES.includes(info.cls) && before && before.best ? toArrow(before.best, bestColor) : null;
-  const arrows = boardArrows(coach, best, showBest);
+  const view = ply > 0 ? moveView(state, ply, orientation, showBest) : { coach: null, arrows: [], squares: [] };
+  const { coach } = view;
   const now = results[ply];
   board.render({
     fen,
     orientation,
     lastMove: last,
-    arrows,
-    highlights: coach ? coachSquares(coach, info.cls) : [],
+    arrows: view.arrows,
+    highlights: view.squares,
     badge: info && last ? { square: last.to, cls: info.cls } : null,
     safety: $('show-safety').checked ? pieceSafety(fen) : null,
   });
@@ -225,24 +172,6 @@ function goTo(ply) {
   scheduleRender();
 }
 
-function classifyAt(i) {
-  const { game, results, isBook } = state;
-  const before = results[i];
-  const afterEval = evalOf(results[i + 1]);
-  if (!before || !before.lines.length || !afterEval) return null;
-  return classifyMove({
-    color: game.moves[i].color,
-    played: game.moves[i].uci,
-    before,
-    afterEval,
-    isBook: isBook[i],
-    isSacrifice: Boolean(findSacrifice(game.positions[i], game.moves[i].uci)),
-    isRecapture: i > 0 && Boolean(game.moves[i].captured) && game.moves[i - 1].captured !== null
-      && game.moves[i - 1].to === game.moves[i].to,
-    prevLoss: i > 0 && state.infos[i - 1] ? state.infos[i - 1].loss : 0,
-  });
-}
-
 async function runAnalysis() {
   const runId = Symbol('run');
   state.runId = runId;
@@ -261,7 +190,7 @@ async function runAnalysis() {
         : await engine.analyse(fen, depth);
       if (state.runId !== runId) return;
       state.results[i] = result.lines.length ? result : { lines: [{ evaluation: { kind: 'cp', cp: 0 }, pv: [], depth: 0 }], best: result.best };
-      if (i > 0) state.infos[i - 1] = classifyAt(i - 1);
+      if (i > 0) state.infos[i - 1] = classifyAt(state, i - 1);
       scheduleRender();
     }
   } catch (err) {
