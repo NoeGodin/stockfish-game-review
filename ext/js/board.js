@@ -25,26 +25,52 @@ function squareXY(square, orientation) {
   return orientation === 'w' ? { x: file, y: 7 - rank } : { x: 7 - file, y: rank };
 }
 
-function arrowPolygon(from, to, orientation) {
+const SHAFT = 0.18;
+const HEAD_W = 0.22;
+const HEAD_L = 0.38;
+
+/**
+ * Arrow geometry in board units: a shaft path and a head polygon.
+ * Knight jumps are drawn as an L (long leg first, then a 90° turn), like chess.com.
+ */
+function arrowShape(from, to, orientation) {
   const a = squareXY(from, orientation);
   const b = squareXY(to, orientation);
   const [x1, y1, x2, y2] = [a.x + 0.5, a.y + 0.5, b.x + 0.5, b.y + 0.5];
-  const len = Math.hypot(x2 - x1, y2 - y1);
-  const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
+  const [dx, dy] = [Math.abs(x2 - x1), Math.abs(y2 - y1)];
+  const isKnight = (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
+  const corner = isKnight ? (dy > dx ? [x1, y2] : [x2, y1]) : null;
+  const [lx, ly] = corner || [x1, y1]; // start of the last leg
+  const len = Math.hypot(x2 - lx, y2 - ly);
+  const [ux, uy] = [(x2 - lx) / len, (y2 - ly) / len];
   const [px, py] = [-uy, ux];
-  const shaft = 0.09;
-  const headW = 0.22;
-  const headL = 0.38;
-  const sx = x1 + ux * 0.2;
-  const sy = y1 + uy * 0.2;
-  const hx = x2 - ux * headL;
-  const hy = y2 - uy * headL;
-  return [
-    [sx + px * shaft, sy + py * shaft], [hx + px * shaft, hy + py * shaft],
-    [hx + px * headW, hy + py * headW], [x2, y2],
-    [hx - px * headW, hy - py * headW], [hx - px * shaft, hy - py * shaft],
-    [sx - px * shaft, sy - py * shaft],
-  ].map((p) => p.map((n) => n.toFixed(3)).join(',')).join(' ');
+  const [hx, hy] = [x2 - ux * HEAD_L, y2 - uy * HEAD_L];
+  const [fx, fy] = corner || [x2, y2]; // end of the first leg
+  const firstLen = Math.hypot(fx - x1, fy - y1);
+  const [sx, sy] = [x1 + ((fx - x1) / firstLen) * 0.2, y1 + ((fy - y1) / firstLen) * 0.2];
+  const fmt = (n) => n.toFixed(3);
+  const path = [[sx, sy], ...(corner ? [corner] : []), [hx, hy]]
+    .map(([x, y], i) => `${i ? 'L' : 'M'}${fmt(x)},${fmt(y)}`).join(' ');
+  const head = [[hx + px * HEAD_W, hy + py * HEAD_W], [x2, y2], [hx - px * HEAD_W, hy - py * HEAD_W]]
+    .map((pt) => pt.map(fmt).join(',')).join(' ');
+  return { path, head };
+}
+
+function arrowElement({ from, to, color }, orientation) {
+  const { path, head } = arrowShape(from, to, orientation);
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('opacity', '0.8');
+  const shaft = document.createElementNS(SVG_NS, 'path');
+  shaft.setAttribute('d', path);
+  shaft.setAttribute('fill', 'none');
+  shaft.setAttribute('stroke', color);
+  shaft.setAttribute('stroke-width', String(SHAFT));
+  shaft.setAttribute('stroke-linejoin', 'miter');
+  const tip = document.createElementNS(SVG_NS, 'polygon');
+  tip.setAttribute('points', head);
+  tip.setAttribute('fill', color);
+  g.append(shaft, tip);
+  return g;
 }
 
 const ANIM_MS = 200;
@@ -137,13 +163,7 @@ export function createBoard(container) {
     }
     prevPieces = pieces;
     prevOrientation = orientation;
-    svg.replaceChildren(...arrows.map(({ from, to, color }) => {
-      const poly = document.createElementNS(SVG_NS, 'polygon');
-      poly.setAttribute('points', arrowPolygon(from, to, orientation));
-      poly.setAttribute('fill', color);
-      poly.setAttribute('opacity', '0.8');
-      return poly;
-    }));
+    svg.replaceChildren(...arrows.map((arrow) => arrowElement(arrow, orientation)));
   }
 
   function animate(moves, orientation) {
