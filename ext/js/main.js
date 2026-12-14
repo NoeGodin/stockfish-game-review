@@ -1,7 +1,8 @@
 // Analysis page controller.
 import { classifyMove, gameAccuracy } from '../lib/classify.js';
 import { Engine } from '../lib/engine.js';
-import { terminalStatus } from '../lib/game.js';
+import { buildGame, terminalStatus } from '../lib/game.js';
+import { COLORS, coachComment } from '../lib/motifs.js';
 import { findSacrifice } from '../lib/sacrifice.js';
 import { pieceSafety } from '../lib/safety.js';
 import { loadOpeningBook } from '../lib/openings.js';
@@ -9,13 +10,13 @@ import { createBoard } from './board.js';
 import { createGraph } from './graph.js';
 import { loadFromInput, loadFromParams } from './loader.js';
 import {
-  renderComment, renderEngineLines, renderEvalBar, renderMoveList, renderPlayers, renderSummary,
+  renderComment, renderEngineLines, renderEvalBar, renderMoveList, renderPlayers, renderSummary, renderVariation,
 } from './views.js';
 
 const ENGINE_URL = 'vendor/stockfish/stockfish-19-lite-single.js';
 const DEFAULT_DEPTH = 14;
-const ARROW_BEST = '#15781b';
 const GOOD_CLASSES = ['brilliant', 'best', 'great', 'book'];
+const BEST_LINE_PLIES = 10;
 
 const $ = (id) => document.getElementById(id);
 const board = createBoard($('board'));
@@ -56,33 +57,34 @@ function accuracyFor(color) {
   return gameAccuracy(values);
 }
 
-function render() {
-  renderQueued = false;
-  const { game, results, infos, ply, orientation } = state;
-  const fen = game.positions[ply];
-  const last = ply > 0 ? game.moves[ply - 1] : null;
-  const info = ply > 0 ? infos[ply - 1] : null;
-  const arrows = [];
-  const before = ply > 0 ? results[ply - 1] : null;
-  const showBest = $('show-best').checked;
-  if (showBest && info && !GOOD_CLASSES.includes(info.cls) && before && before.best) {
-    arrows.push({ from: before.best.slice(0, 2), to: before.best.slice(2, 4), color: ARROW_BEST });
-  }
-  const now = results[ply];
-  board.render({
-    fen,
-    orientation,
-    lastMove: last,
-    arrows,
-    badge: info && last ? { square: last.to, cls: info.cls } : null,
-    safety: $('show-safety').checked ? pieceSafety(fen) : null,
+const arrowMode = () => $('arrows').value; // coach | best | both | off
+const wantsCoachArrows = () => ['coach', 'both'].includes(arrowMode());
+const wantsBestArrow = () => ['best', 'both'].includes(arrowMode());
+const toArrow = (uci, color) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), color });
+
+/** Coach sentence + visuals for move `idx` of the game. */
+function coachFor(idx, showBest) {
+  const { game, results, infos } = state;
+  if (idx < 0 || !infos[idx]) return null;
+  return coachComment({
+    fen: game.positions[idx],
+    uci: game.moves[idx].uci,
+    me: state.orientation,
+    cls: infos[idx].cls,
+    before: results[idx],
+    after: results[idx + 1],
+    showBest,
+    isRecapture: idx > 0 && Boolean(game.moves[idx].captured) && Boolean(game.moves[idx - 1].captured)
+      && game.moves[idx - 1].to === game.moves[idx].to,
   });
+}
+
+function renderSidePanels(fen, now) {
+  const { game, results, infos, ply, orientation } = state;
   renderEvalBar($('evalbar'), { evaluation: evalOf(now), orientation });
   renderPlayers($('player-top'), $('player-bottom'), { fen, headers: game.headers, orientation });
   graph.render({ evals: game.positions.map((_, i) => evalOf(results[i])), infos, current: ply });
   renderMoveList($('moves'), { game, infos, current: ply });
-  renderComment($('comment'), { game, results, infos, opening: state.openingAt[ply], current: ply, showBest });
-  renderEngineLines($('lines'), { fen, result: now, hidden: !showBest });
   const done = results.filter(Boolean).length;
   renderSummary($('summary'), {
     headers: game.headers,
@@ -95,14 +97,118 @@ function render() {
   $('status').textContent = done < game.positions.length ? `Analyse Stockfish : ${done}/${game.positions.length}` : 'Analyse terminée';
 }
 
+/** Best-line mode: the board shows the engine's best line instead of the game. */
+function renderVariationMode() {
+  const { variation: v, orientation } = state;
+  const fen = v.line.positions[v.step];
+  const move = v.line.moves[v.step - 1];
+  const coach = coachComment({
+    fen: v.line.positions[v.step - 1],
+    uci: move.uci,
+    me: orientation,
+    cls: 'best',
+    before: { lines: [{ evaluation: null, pv: v.pv.slice(v.step - 1) }] },
+    after: { lines: [{ evaluation: null, pv: v.pv.slice(v.step) }] },
+    isRecapture: v.step > 1 && Boolean(move.captured) && Boolean(v.line.moves[v.step - 2].captured)
+      && v.line.moves[v.step - 2].to === move.to,
+  });
+  board.render({
+    fen,
+    orientation,
+    lastMove: move,
+    arrows: coach && wantsCoachArrows() ? coach.arrows : [],
+    highlights: coach && wantsCoachArrows() ? coach.squares : [],
+    badge: v.step === 1 ? { square: move.to, cls: 'best' } : null,
+    safety: $('show-safety').checked ? pieceSafety(fen) : null,
+  });
+  renderVariation($('comment'), { line: v.line, step: v.step, coach, evaluation: v.evaluation });
+  renderEngineLines($('lines'), { fen, result: null, hidden: true });
+  renderSidePanels(fen, { lines: [{ evaluation: v.evaluation }] });
+}
+
+function render() {
+  renderQueued = false;
+  if (state.variation) {
+    renderVariationMode();
+    return;
+  }
+  const { game, results, infos, ply, orientation } = state;
+  const fen = game.positions[ply];
+  const last = ply > 0 ? game.moves[ply - 1] : null;
+  const info = ply > 0 ? infos[ply - 1] : null;
+  const before = ply > 0 ? results[ply - 1] : null;
+  const showBest = $('show-best').checked;
+  const coach = coachFor(ply - 1, showBest);
+  const arrows = coach && wantsCoachArrows() ? [...coach.arrows] : [];
+  if (wantsBestArrow() && showBest && info && !GOOD_CLASSES.includes(info.cls) && before && before.best) {
+    arrows.push(toArrow(before.best, COLORS.better));
+  }
+  const now = results[ply];
+  board.render({
+    fen,
+    orientation,
+    lastMove: last,
+    arrows,
+    highlights: coach && wantsCoachArrows() ? coach.squares : [],
+    badge: info && last ? { square: last.to, cls: info.cls } : null,
+    safety: $('show-safety').checked ? pieceSafety(fen) : null,
+  });
+  renderComment($('comment'), {
+    game, results, infos, opening: state.openingAt[ply], current: ply, showBest, coach,
+  });
+  renderEngineLines($('lines'), { fen, result: now, hidden: !showBest });
+  renderSidePanels(fen, now);
+}
+
 function scheduleRender() {
   if (renderQueued || !state) return;
   renderQueued = true;
   requestAnimationFrame(render);
 }
 
+/** Enters best-line mode for the move leading to the current ply. */
+function showBestLine() {
+  if (!state || state.ply === 0 || !$('show-best').checked) return;
+  const idx = state.ply - 1;
+  const before = state.results[idx];
+  if (!before || !before.best || !before.lines[0]) return;
+  const pv = before.lines[0].pv.slice(0, BEST_LINE_PLIES);
+  let line;
+  try {
+    line = buildGame(state.game.positions[idx], pv.map((u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })));
+  } catch {
+    return;
+  }
+  state.variation = { line, pv, step: 1, evaluation: before.lines[0].evaluation };
+  scheduleRender();
+}
+
+function leaveBestLine() {
+  if (!state || !state.variation) return;
+  state.variation = null;
+  scheduleRender();
+}
+
+/** Step forward/backward: inside the best line when it is shown, else in the game. */
+function step(delta) {
+  if (!state) return;
+  const v = state.variation;
+  if (!v) {
+    goTo(state.ply + delta);
+    return;
+  }
+  const next = v.step + delta;
+  if (next < 1) {
+    leaveBestLine();
+    return;
+  }
+  v.step = Math.min(next, v.line.moves.length);
+  scheduleRender();
+}
+
 function goTo(ply) {
   if (!state) return;
+  state.variation = null;
   state.ply = Math.max(0, Math.min(state.game.positions.length - 1, ply));
   scheduleRender();
 }
@@ -162,7 +268,15 @@ async function start(game) {
   const book = await bookPromise;
   const { isBook, openingAt } = computeBook(game, book);
   state = {
-    game, isBook, openingAt, results: [], infos: [], ply: 0, orientation: 'w', runId: null,
+    game,
+    isBook,
+    openingAt,
+    results: [],
+    infos: [],
+    ply: 0,
+    orientation: game.myColor || 'w', // the coach talks to the player at the bottom
+    runId: null,
+    variation: null,
   };
   setLoaderOpen(false);
   $('app').hidden = false;
@@ -184,9 +298,10 @@ function setLoaderOpen(open) {
 }
 
 function bindControls() {
+  $('load-username').value = localStorage.getItem('username') || '';
   $('first').onclick = () => goTo(0);
-  $('prev').onclick = () => goTo(state.ply - 1);
-  $('next').onclick = () => goTo(state.ply + 1);
+  $('prev').onclick = () => step(-1);
+  $('next').onclick = () => step(1);
   $('last').onclick = () => goTo(Infinity);
   $('flip').onclick = () => { state.orientation = state.orientation === 'w' ? 'b' : 'w'; scheduleRender(); };
   $('show-best').checked = localStorage.getItem('showBest') !== '0';
@@ -206,6 +321,17 @@ function bindControls() {
     localStorage.setItem('depth', $('depth').value);
     if (state) runAnalysis();
   };
+  $('arrows').value = localStorage.getItem('arrows') || 'coach';
+  $('arrows').onchange = () => {
+    localStorage.setItem('arrows', $('arrows').value);
+    scheduleRender();
+  };
+  $('comment').onclick = (e) => {
+    const action = e.target.closest('[data-action]');
+    if (!action) return;
+    if (action.dataset.action === 'see-best') showBestLine();
+    if (action.dataset.action === 'resume') leaveBestLine();
+  };
   $('moves').onclick = (e) => {
     const cell = e.target.closest('[data-ply]');
     if (cell) goTo(Number(cell.dataset.ply));
@@ -224,11 +350,16 @@ function bindControls() {
   $('loader-close').onclick = () => setLoaderOpen(false);
   $('loader').onclick = (e) => { if (e.target === $('loader') && state) setLoaderOpen(false); };
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state) setLoaderOpen(false);
+    if (e.key === 'Escape' && state) {
+      setLoaderOpen(false);
+      leaveBestLine();
+    }
     if (!state || e.target.matches('textarea, input, select')) return;
     const actions = {
-      ArrowLeft: () => goTo(state.ply - 1),
-      ArrowRight: () => goTo(state.ply + 1),
+      ArrowLeft: () => step(-1),
+      ArrowRight: () => step(1),
+      b: () => (state.variation ? leaveBestLine() : showBestLine()),
+      B: () => (state.variation ? leaveBestLine() : showBestLine()),
       ArrowUp: () => goTo(0),
       Home: () => goTo(0),
       ArrowDown: () => goTo(Infinity),
@@ -246,7 +377,8 @@ function bindControls() {
     e.preventDefault();
     $('load-error').textContent = '';
     try {
-      await start(await loadFromInput($('load-input').value));
+      localStorage.setItem('username', $('load-username').value.trim());
+      await start(await loadFromInput($('load-input').value, $('load-username').value));
     } catch (err) {
       $('load-error').textContent = err.message;
     }

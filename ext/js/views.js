@@ -42,9 +42,11 @@ export function renderMoveList(root, { game, infos, current }) {
   else if (cell.bottom > box.bottom - margin) root.scrollTop += cell.bottom - (box.bottom - margin);
 }
 
-export function renderComment(root, { game, results, infos, opening, current, showBest = true }) {
+export function renderComment(root, {
+  game, results, infos, opening, current, showBest = true, coach = null,
+}) {
   if (current === 0) {
-    root.innerHTML = `<p class="muted">Position de départ. Utilise ← → pour parcourir la partie.</p>`;
+    root.innerHTML = '<p class="muted">Position de départ. Utilise ← → pour parcourir la partie.</p>';
     return;
   }
   const idx = current - 1;
@@ -61,25 +63,41 @@ export function renderComment(root, { game, results, infos, opening, current, sh
   const evalAfter = after && after.lines[0] ? formatEval(after.lines[0].evaluation) : '';
   const list = (items) => `<ul class="explain-list">${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
   let html = `<div class="comment-head">${badgeHtml(info.cls)}<span><b>${prefix} ${esc(move.san)}</b> <span style="color:${c.color}">${c.phrase}</span></span><span class="comment-eval">${evalAfter}</span></div>`;
+  if (coach) html += `<p class="coach-text">${esc(coach.text)}</p>`;
   if (info.cls === 'book' && opening) html += `<p class="opening-line">📖 ${esc(opening.eco)} · ${esc(opening.name)}</p>`;
 
-  // Most important first: the better move, then why, then what the move does.
   if (text.best && !showBest) {
     html += '<div class="hidden-best">Meilleur coup caché — cherche-le, puis appuie sur <kbd>M</kbd>.</div>';
   } else if (text.best) {
+    const title = ['excellent', 'good'].includes(info.cls) ? 'Un peu plus précis :' : 'Il fallait jouer';
     html += `<div class="best-box">
-      <div class="best-title">${badgeHtml('best')}<span>${['excellent', 'good'].includes(info.cls) ? 'Un peu plus précis :' : 'Il fallait jouer'} <b class="best-move">${esc(text.best.san)}</b></span></div>
+      <div class="best-title">${badgeHtml('best')}<span>${title} <b class="best-move">${esc(text.best.san)}</b></span>
+        <button type="button" class="see-best" data-action="see-best" title="Jouer ce coup sur l’échiquier (B)">▶ Voir</button></div>
       <p class="best-why">${esc(text.best.why)}</p>
-      <details><summary>Ce que fait ${esc(text.best.san)}</summary>${list(text.best.details)}
-        <p class="muted small">Suite possible : ${esc(numberMoves(game.positions[idx], text.best.line))}</p></details>
     </div>`;
   }
-  if (text.verdict.length) html += `<div class="verdict">${list(text.verdict)}</div>`;
-  if (text.details.length) {
-    html += `<details class="move-details"${text.best ? '' : ' open'}><summary>Ce que fait ${esc(move.san)}</summary>${list(text.details)}</details>`;
+  const detailItems = [...text.verdict, ...text.details];
+  if (detailItems.length) {
+    html += `<details class="move-details"><summary>Détails</summary>${list(detailItems)}</details>`;
   }
   html += `<p class="muted small">Chances de gain perdues : ${info.loss.toFixed(1)} % · Précision du coup : ${info.accuracy.toFixed(0)} %</p>`;
   root.innerHTML = html;
+}
+
+/** Comment panel while stepping through the engine's best line ("Meilleur" mode). */
+export function renderVariation(root, { line, step, coach, evaluation }) {
+  const moves = line.moves.map((m, i) => {
+    const prefix = numberMoves(line.positions[i], [m.san]).split(' ')[0];
+    const label = m.color === 'w' || i === 0 ? `${prefix} ${esc(m.san)}` : esc(m.san);
+    return `<span class="var-move${i + 1 === step ? ' active' : ''}">${label}</span>`;
+  }).join(' ');
+  root.innerHTML = `
+    <div class="comment-head">${badgeHtml('best')}<span><b>Meilleur coup</b> <span class="muted">· coup ${step}/${line.moves.length} de la suite</span></span>
+      <span class="comment-eval">${evaluation ? formatEval(evaluation) : ''}</span></div>
+    ${coach ? `<p class="coach-text">${esc(coach.text)}</p>` : ''}
+    <p class="var-line">${moves}</p>
+    <button type="button" class="primary resume" data-action="resume">↩ Reprendre la partie</button>
+    <p class="muted small">◀ ▶ pour parcourir la suite, Échap pour revenir.</p>`;
 }
 
 export function renderEngineLines(root, { fen, result, hidden = false }) {

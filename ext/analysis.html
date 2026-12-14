@@ -19,6 +19,14 @@
         <input type="checkbox" id="show-safety"> Attaques / défenses
       </label>
       <span id="safety-legend" class="legend" hidden><b class="att">2</b> attaquants · <b class="def">1</b> défenseur · <span class="danger-chip"></span> en danger</span>
+      <label title="Flèches du coach (idée, menace, réponse adverse) et/ou flèche verte du meilleur coup">Flèches
+        <select id="arrows">
+          <option value="coach">Coach</option>
+          <option value="best">Meilleur coup</option>
+          <option value="both">Les deux</option>
+          <option value="off">Aucune</option>
+        </select>
+      </label>
       <label>Profondeur
         <select id="depth">
           <option value="10">10 (rapide)</option>
@@ -37,6 +45,7 @@
     <form id="load-form">
       <h2>Analyser une partie</h2>
       <p class="muted">Colle un lien chess.com (<code>https://www.chess.com/game/live/…</code>) ou un PGN.</p>
+      <input id="load-username" type="text" autocomplete="off" placeholder="Ton pseudo chess.com (optionnel : le coach te parlera et l’échiquier sera de ton côté)">
       <textarea id="load-input" rows="8" placeholder="https://www.chess.com/game/live/123456789  ou  1. e4 e5 2. Nf3 …"></textarea>
       <div class="loader-actions">
         <button type="submit" class="primary">Analyser</button>
