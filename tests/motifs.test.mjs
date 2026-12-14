@@ -164,12 +164,3 @@ test('a pin the opponent could make anyway is not blamed on the move (14.axb4)',
   const c = coachComment({ fen: at(26), uci: 'a3b4', me: 'w', cls: 'inaccuracy', before: cp(281, ['c3e4']), after });
   assert.notEqual((c || {}).motif, 'allowsPin');
 });
-
-test('the opponent\'s bad move still shows the threat it makes on me (13...cxb4)', () => {
-  const c = coachComment({ fen: at(25), uci: 'c5b4', me: 'w', cls: 'inaccuracy', before: cp(248, ['e8g8']), after: cp(281, ['c3e4']) });
-  assert.equal(c.text, 'Votre adversaire menace de prendre votre cavalier.');
-  assert.deepEqual(c.arrows, [{ from: 'b4', to: 'c3', color: '#e5483b' }]);
-  // My own bad move is never explained by its threats.
-  const mine = coachComment({ fen: at(25), uci: 'c5b4', me: 'b', cls: 'inaccuracy', before: cp(248, ['e8g8']), after: cp(281, ['c3e4']) });
-  assert.notEqual((mine || {}).motif, 'threatens');
-});

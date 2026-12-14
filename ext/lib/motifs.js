@@ -592,8 +592,6 @@ const GOOD = {
 const BAD_ORDER = ['allowsMate', 'missedMate', 'hangs', 'allowsFork', 'allowsPin', 'losesMaterial'];
 const TACTICAL_ORDER = ['mateGiven', 'createsFork', 'doublesPawns', 'discoveredAttack', 'createsLineTactic', 'recaptures',
   'unpins', 'capturedVulnerable', 'escapes', 'defends', 'threatens'];
-// On the opponent's bad move, its own threats are still a danger worth showing me.
-const THREAT_ORDER = ['createsFork', 'discoveredAttack', 'createsLineTactic', 'threatens'];
 // Positional remarks: not said about mistakes, misses and blunders.
 const POSITIONAL_ORDER = ['opensLine', 'controlsCenter', 'protects'];
 const DETECTORS = { ...BAD, ...GOOD };
@@ -619,7 +617,7 @@ export function coachComment({
   // Each side's first move only names the opening: no positional remark.
   let order = ply < 2 ? TACTICAL_ORDER : [...TACTICAL_ORDER, ...POSITIONAL_ORDER];
   if (cls === 'miss') order = BAD_ORDER;
-  else if (BAD_CLASSES.includes(cls)) order = [...BAD_ORDER, 'allowsReply', ...(c.isMe ? [] : THREAT_ORDER)];
+  else if (BAD_CLASSES.includes(cls)) order = [...BAD_ORDER, 'allowsReply'];
   for (const name of order) {
     const found = DETECTORS[name](c);
     if (found) return { arrows: [], squares: [], ...found, motif: name };
