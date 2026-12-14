@@ -28,9 +28,11 @@ const isExtension = () => typeof chrome !== 'undefined' && Boolean(chrome.runtim
 export async function loadFromInput(text) {
   const value = text.trim();
   if (!value) throw new Error('Colle un lien de partie chess.com ou un PGN.');
-  if (parseGameUrl(value) && !isExtension()) {
+  // A lone URL is a link; a PGN may also contain a chess.com URL (its [Link] header), so it is parsed as PGN.
+  const isLink = /^\S+$/.test(value) && Boolean(parseGameUrl(value));
+  if (!isLink) return parsePgn(value);
+  if (!isExtension()) {
     throw new Error('Les liens chess.com ne marchent qu’avec l’extension. Ici, colle le PGN : sur chess.com, Partager → PGN → Copier.');
   }
-  const fromUrl = await fromChesscomUrl(value);
-  return fromUrl || parsePgn(value);
+  return fromChesscomUrl(value);
 }
