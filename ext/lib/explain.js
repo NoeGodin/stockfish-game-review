@@ -169,14 +169,18 @@ function replySentence(fenAfter, replyPv) {
 }
 
 /**
- * @returns {{ played: string[], best: string[] | null, bestSan: string | null, bestLine: string[] }}
+ * @returns {{
+ *   verdict: string[],          // why the move is good or bad (most important)
+ *   details: string[],          // what the move does on the board
+ *   best: null | { san: string, why: string, details: string[], line: string[] },
+ * }}
  */
 export function explain({ fen, move, info, before, after }) {
   const color = move.color;
-  const out = { played: [], best: null, bestSan: null, bestLine: [] };
+  const out = { verdict: [], details: [], best: null };
   const played = describeMove(fen, move.uci);
   if (!played) return out;
-  out.played.push(...played.sentences);
+  out.details = played.sentences;
 
   const bestPv = before && before.lines[0] ? before.lines[0].pv : [];
   const bestEval = before && before.lines[0] ? before.lines[0].evaluation : null;
@@ -186,19 +190,22 @@ export function explain({ fen, move, info, before, after }) {
 
   if (info.cls === 'brilliant') {
     const sac = findSacrifice(fen, move.uci);
-    if (sac) out.played.push(`C’est un sacrifice : l’adversaire peut prendre ${piece(sac.piece, sac.square)}, mais ça tourne mal pour lui. Très fort !`);
+    if (sac) out.verdict.push(`C’est un sacrifice : l’adversaire peut prendre ${piece(sac.piece, sac.square)}, mais ça tourne mal pour lui. Très fort !`);
   }
-  if (info.cls === 'book') out.played.push('C’est un coup connu de la théorie des ouvertures.');
-  if (info.cls === 'great') out.played.push('C’était un coup clé : les autres coups étaient nettement moins bons.');
-  if (isEngineMove && info.cls !== 'book') out.played.push('C’est exactement ce que Stockfish aurait joué.');
+  if (info.cls === 'book') out.verdict.push('C’est un coup connu de la théorie des ouvertures.');
+  if (info.cls === 'great') out.verdict.push('C’était un coup clé : les autres coups étaient nettement moins bons.');
+  if (isEngineMove && info.cls !== 'book') out.verdict.push('C’est exactement ce que Stockfish aurait joué.');
   if (afterEval && (isEngineMove || info.cls === 'brilliant' || info.cls === 'book')) {
-    out.played.push(`Après ce coup, ${advantageWords(afterEval)}.`);
+    out.verdict.push(`Après ce coup, ${advantageWords(afterEval)}.`);
     return out;
   }
   if (!bestPv.length) return out;
 
+  const best = describeMove(fen, bestPv[0]);
+  const bestSan = best ? best.san : bestPv[0];
+
   // Why the played move is worse.
-  if (info.cls === 'miss') out.played.push('L’adversaire venait de se tromper, mais ce coup ne profite pas de son erreur.');
+  if (info.cls === 'miss') out.verdict.push('L’adversaire venait de se tromper, mais ce coup ne profite pas de son erreur.');
   const reply = playLine(played.fenAfter, replyPv, 4);
   const replyText = reply.sans.length ? ` (${reply.sans.join(' ')}…)` : '';
   const playedDelta = materialDelta(fen, [move.uci, ...replyPv], color);
@@ -206,34 +213,25 @@ export function explain({ fen, move, info, before, after }) {
   const replyInfo = replySentence(played.fenAfter, replyPv);
 
   if (isMateFor(afterEval, opp(color))) {
-    out.played.push(`Problème : l’adversaire a maintenant un mat en ${afterEval.moves}${replyText}.`);
+    out.verdict.push(`Problème : l’adversaire a maintenant un mat en ${afterEval.moves}${replyText}.`);
   } else if (isMateFor(bestEval, color)) {
-    out.played.push(`Dommage : il y avait un mat en ${bestEval.moves} à jouer.`);
+    out.verdict.push(`Dommage : il y avait un mat en ${bestEval.moves} à jouer.`);
   } else if (bestDelta - playedDelta >= MATERIAL_SWING && playedDelta <= -1) {
-    if (replyInfo) out.played.push(replyInfo);
-    out.played.push(`Au bout de la suite${replyText}, ${SIDE[color]} perdent ${materialWord(-playedDelta)}.`);
+    if (replyInfo) out.verdict.push(replyInfo);
+    out.verdict.push(`Au bout de la suite${replyText}, ${SIDE[color]} perdent ${materialWord(-playedDelta)}.`);
   } else if (bestDelta - playedDelta >= MATERIAL_SWING) {
-    out.played.push(`Ce coup laisse passer un gain de ${materialWord(bestDelta - playedDelta)}.`);
+    out.verdict.push(`Ce coup laisse passer un gain de ${materialWord(bestDelta - playedDelta)}.`);
   } else if (bestEval && afterEval) {
-    out.played.push(`Il ne perd pas de matériel tout de suite, mais il est moins précis : avant, ${advantageWords(bestEval)} ; après, ${advantageWords(afterEval)}.`);
-    if (replyInfo) out.played.push(replyInfo);
+    out.verdict.push(`Pas de perte de matériel, mais c’est moins précis : l’évaluation passe de ${formatEval(bestEval)} à ${formatEval(afterEval)}, en faveur ${color === 'w' ? 'des Noirs' : 'des Blancs'}.`);
+    if (replyInfo) out.verdict.push(replyInfo);
   }
 
   // The engine's best move.
-  const best = describeMove(fen, bestPv[0]);
   if (!best) return out;
-  out.bestSan = best.san;
-  out.bestLine = playLine(fen, bestPv, 6).sans;
-  out.best = [...best.sentences];
-  if (isMateFor(bestEval, color)) out.best.push(`Pourquoi c’est mieux : il force le mat en ${bestEval.moves}.`);
-  else if (bestDelta >= MATERIAL_SWING) out.best.push(`Pourquoi c’est mieux : il gagne ${materialWord(bestDelta)}.`);
-  else out.best.push(`Pourquoi c’est mieux : avec ce coup, ${advantageWords(bestEval)}.`);
+  let why;
+  if (isMateFor(bestEval, color)) why = `il force le mat en ${bestEval.moves}.`;
+  else if (bestDelta >= MATERIAL_SWING) why = `il gagne ${materialWord(bestDelta)}.`;
+  else why = `avec ce coup, ${advantageWords(bestEval)}.`;
+  out.best = { san: bestSan, why: cap(why), details: best.sentences, line: playLine(fen, bestPv, 6).sans };
   return out;
 }
-
-// Kept for tests and other callers that only need the short feature list.
-export function moveFeatures(fen, uci) {
-  const d = describeMove(fen, uci);
-  return d ? { san: d.san, features: d.sentences } : { san: uci, features: [] };
-}
-

@@ -56,10 +56,12 @@ test('explain: blunder hanging the queen', () => {
     before: { lines: [{ evaluation: cp(0), pv: ['f1c4', 'g7g6'] }] },
     after: { lines: [{ evaluation: cp(-900), pv: ['c6e5'] }] },
   });
-  assert.match(res.played.join(' '), /meilleure réponse adverse est Nxe5, qui prend la dame en e5/);
-  assert.match(res.played.join(' '), /les Blancs perdent 8 points/);
-  assert.equal(res.bestSan, 'Bc4');
-  assert.match(res.best.join(' '), /Pourquoi c’est mieux/);
+  assert.match(res.verdict.join(' '), /meilleure réponse adverse est Nxe5, qui prend la dame en e5/);
+  assert.match(res.verdict.join(' '), /les Blancs perdent 8 points/);
+  assert.match(res.details.join(' '), /elle peut être prise par le cavalier en c6/);
+  assert.equal(res.best.san, 'Bc4');
+  assert.match(res.best.why, /^Avec ce coup, la position est équilibrée/);
+  assert.match(res.best.details.join(' '), /développement/);
 });
 
 test('explain: engine move, missed mate', () => {
@@ -70,13 +72,14 @@ test('explain: engine move, missed mate', () => {
     before: mateIn1, after: { lines: [{ evaluation: { kind: 'mate', moves: 0, side: 'b' }, pv: [] }] },
   });
   assert.equal(res.best, null);
-  assert.match(res.played.join(' '), /échec et mat.*exactement ce que Stockfish/);
+  assert.match(res.details.join(' '), /échec et mat/);
+  assert.match(res.verdict.join(' '), /exactement ce que Stockfish/);
   const missed = explain({
     fen: g.positions[3], move: { uci: 'b8c6', color: 'b' }, info: { cls: 'blunder' },
     before: mateIn1, after: { lines: [{ evaluation: cp(-50), pv: ['e2e4'] }] },
   });
-  assert.match(missed.played.join(' '), /il y avait un mat en 1/);
-  assert.match(missed.best.join(' '), /force le mat en 1/);
+  assert.match(missed.verdict.join(' '), /il y avait un mat en 1/);
+  assert.match(missed.best.why, /force le mat en 1/);
 });
 
 test('explain: positional inaccuracy explains the eval in pawns', () => {
@@ -86,6 +89,7 @@ test('explain: positional inaccuracy explains the eval in pawns', () => {
     before: { lines: [{ evaluation: cp(190), pv: ['d4d5', 'e6d5'] }] },
     after: { lines: [{ evaluation: cp(80), pv: ['h7h6', 'g5h4'] }] },
   });
-  assert.match(res.played.join(' '), /environ 2 pions d'avance.*petit avantage/);
-  assert.match(res.best.join(' '), /attaque le cavalier en c6/);
+  assert.match(res.verdict.join(' '), /passe de \+1\.9 à \+0\.8, en faveur des Noirs/);
+  assert.match(res.best.why, /environ 2 pions d'avance/);
+  assert.match(res.best.details.join(' '), /attaque le cavalier en c6/);
 });
