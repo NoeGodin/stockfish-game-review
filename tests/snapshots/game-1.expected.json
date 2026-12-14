@@ -1,0 +1,391 @@
+[
+  {
+    "move": "1. d4",
+    "grade": "book",
+    "coach": null,
+    "arrows": [],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "1... e6",
+    "grade": "book",
+    "coach": null,
+    "arrows": [],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "2. e4",
+    "grade": "book",
+    "coach": "Ce coup libère le passage pour votre fou.",
+    "arrows": [
+      "f1e2 #f0a030"
+    ],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "2... Nc6",
+    "grade": "good",
+    "coach": "Votre adversaire étend son contrôle du centre.",
+    "arrows": [
+      "c6d4 #f0a030",
+      "c6e5 #f0a030",
+      "d7d5 #15781b"
+    ],
+    "squares": [],
+    "best": "d5 — d5 est mieux (+0.4 au lieu de +0.8)."
+  },
+  {
+    "move": "3. Nf3",
+    "grade": "best",
+    "coach": "Ce coup étend votre contrôle du centre.",
+    "arrows": [
+      "f3d4 #f0a030",
+      "f3e5 #f0a030"
+    ],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "3... Nf6",
+    "grade": "good",
+    "coach": "Votre adversaire étend son contrôle du centre.",
+    "arrows": [
+      "f6e4 #f0a030",
+      "f6d5 #f0a030",
+      "d7d6 #15781b"
+    ],
+    "squares": [],
+    "best": "d6 — d6 est mieux (+0.9 au lieu de +1.2)."
+  },
+  {
+    "move": "4. Nc3",
+    "grade": "inaccuracy",
+    "coach": "Cela permet à votre adversaire de clouer votre cavalier, qui défend votre pion.",
+    "arrows": [
+      "f8b4 #e5483b",
+      "e4e5 #3d9be9"
+    ],
+    "squares": [
+      "c3 #f7c045"
+    ],
+    "best": "e5 — e5 est mieux (+1.2 au lieu de +0.5)."
+  },
+  {
+    "move": "4... Bb4",
+    "grade": "excellent",
+    "coach": "Votre adversaire cloue votre cavalier : il ne peut plus défendre votre pion.",
+    "arrows": [
+      "b4e1 #f0a030",
+      "c3e4 #e5483b",
+      "d7d5 #15781b"
+    ],
+    "squares": [
+      "c3 #e5483b"
+    ],
+    "best": "d5 — d5 est mieux (+0.5 au lieu de +0.6)."
+  },
+  {
+    "move": "5. a3",
+    "grade": "inaccuracy",
+    "coach": "Vous allez finir par perdre un pion.",
+    "arrows": [
+      "b4c3 #e5483b",
+      "e4e5 #3d9be9"
+    ],
+    "squares": [],
+    "best": "e5 — e5 est mieux (+0.6 au lieu de -0.5)."
+  },
+  {
+    "move": "5... Ba5",
+    "grade": "blunder",
+    "coach": "Cela vous permet de jouer b4, qui attaque son fou.",
+    "arrows": [
+      "b2b4 #3d9be9 (caché sans M)",
+      "b4c3 #15781b"
+    ],
+    "squares": [],
+    "best": "Bxc3+ — Bxc3+ est mieux (-0.5 au lieu de +2.0)."
+  },
+  {
+    "move": "6. b4",
+    "grade": "best",
+    "coach": "Ce coup libère votre cavalier cloué, qui peut de nouveau défendre votre pion.",
+    "arrows": [
+      "f6e4 #e5483b",
+      "c3e4 #f0a030"
+    ],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "6... Bb6",
+    "grade": "great",
+    "coach": "Votre adversaire met son fou à l’abri.",
+    "arrows": [],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "7. d5",
+    "grade": "mistake",
+    "coach": "Vous allez finir par perdre une pièce.",
+    "arrows": [
+      "f6g4 #e5483b",
+      "e4e5 #3d9be9"
+    ],
+    "squares": [],
+    "best": "e5 — e5 est mieux (+1.9 au lieu de -0.2)."
+  },
+  {
+    "move": "7... exd5",
+    "grade": "inaccuracy",
+    "coach": null,
+    "arrows": [
+      "f6g4 #15781b"
+    ],
+    "squares": [],
+    "best": "Ng4 — Ng4 rapporte une pièce (3 pts) de plus."
+  },
+  {
+    "move": "8. exd5",
+    "grade": "best",
+    "coach": "Vous reprenez le pion.",
+    "arrows": [],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "8... Ne7",
+    "grade": "good",
+    "coach": "Votre adversaire met son cavalier à l’abri.",
+    "arrows": [
+      "d8e7 #15781b"
+    ],
+    "squares": [],
+    "best": "Qe7+ — Qe7+ est mieux (+0.8 au lieu de +1.1)."
+  },
+  {
+    "move": "9. Bc4",
+    "grade": "inaccuracy",
+    "coach": null,
+    "arrows": [
+      "d5d6 #3d9be9"
+    ],
+    "squares": [],
+    "best": "d6 — d6 est mieux (+1.1 au lieu de +0.4)."
+  },
+  {
+    "move": "9... c5",
+    "grade": "blunder",
+    "coach": "Votre adversaire va finir par perdre un pion.",
+    "arrows": [
+      "d5d6 #3d9be9 (caché sans M)",
+      "d7d6 #15781b"
+    ],
+    "squares": [],
+    "best": "d6 — d6 rapporte deux pions (2 pts) de plus."
+  },
+  {
+    "move": "10. O-O",
+    "grade": "miss",
+    "coach": "Vous n’avez pas profité de l’erreur de votre adversaire.",
+    "arrows": [
+      "d5d6 #3d9be9"
+    ],
+    "squares": [],
+    "best": "d6 — d6 est mieux (+4.1 au lieu de +1.5)."
+  },
+  {
+    "move": "10... d6",
+    "grade": "great",
+    "coach": "Votre adversaire libère le passage pour son fou.",
+    "arrows": [
+      "c8g4 #f0a030"
+    ],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "11. Bg5",
+    "grade": "excellent",
+    "coach": null,
+    "arrows": [
+      "c4b5 #3d9be9"
+    ],
+    "squares": [],
+    "best": "Bb5+ — Bb5+ est mieux (+1.6 au lieu de +1.4)."
+  },
+  {
+    "move": "11... h6",
+    "grade": "mistake",
+    "coach": null,
+    "arrows": [
+      "e8g8 #15781b"
+    ],
+    "squares": [],
+    "best": "O-O — O-O est mieux (+1.4 au lieu de +3.1)."
+  },
+  {
+    "move": "12. Bxf6",
+    "grade": "great",
+    "coach": "Vous obligez votre adversaire à avoir des pions doublés isolés, ce qui affaiblit sa structure de pions.",
+    "arrows": [],
+    "squares": [
+      "f7 #e5483b",
+      "f6 #e5483b"
+    ],
+    "best": null
+  },
+  {
+    "move": "12... gxf6",
+    "grade": "best",
+    "coach": "Votre adversaire reprend le fou.",
+    "arrows": [],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "13. Re1",
+    "grade": "good",
+    "coach": "Vous clouez le cavalier adverse contre le roi adverse.",
+    "arrows": [
+      "e1e8 #f0a030",
+      "b4c5 #3d9be9"
+    ],
+    "squares": [
+      "e7 #e5483b"
+    ],
+    "best": "bxc5 — bxc5 est mieux (+3.0 au lieu de +2.7)."
+  },
+  {
+    "move": "13... cxb4",
+    "grade": "excellent",
+    "coach": null,
+    "arrows": [
+      "e8g8 #15781b"
+    ],
+    "squares": [],
+    "best": "O-O — O-O est mieux (+2.7 au lieu de +2.9)."
+  },
+  {
+    "move": "14. axb4",
+    "grade": "inaccuracy",
+    "coach": null,
+    "arrows": [
+      "c3e4 #3d9be9"
+    ],
+    "squares": [],
+    "best": "Ne4 — Ne4 est mieux (+2.9 au lieu de +2.3)."
+  },
+  {
+    "move": "14... Kf8",
+    "grade": "best",
+    "coach": "Votre adversaire libère son cavalier cloué.",
+    "arrows": [],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "15. Ne4",
+    "grade": "good",
+    "coach": null,
+    "arrows": [
+      "c3a4 #3d9be9"
+    ],
+    "squares": [],
+    "best": "Na4 — Na4 est mieux (+2.3 au lieu de +1.9)."
+  },
+  {
+    "move": "15... Bf5",
+    "grade": "inaccuracy",
+    "coach": null,
+    "arrows": [
+      "e7g6 #15781b"
+    ],
+    "squares": [],
+    "best": "Ng6 — Ng6 rapporte une pièce (3 pts) de plus."
+  },
+  {
+    "move": "16. Nxf6",
+    "grade": "good",
+    "coach": null,
+    "arrows": [
+      "e4g3 #3d9be9"
+    ],
+    "squares": [],
+    "best": "Ng3 — Ng3 est mieux (+2.8 au lieu de +2.4)."
+  },
+  {
+    "move": "16... Ng6",
+    "grade": "mistake",
+    "coach": "Votre adversaire permet une fourchette sur son roi et sa dame.",
+    "arrows": [
+      "e1e8 #3d9be9 (caché sans M)",
+      "d8c7 #15781b"
+    ],
+    "squares": [],
+    "best": "Qc7 — Qc7 est mieux (+2.4 au lieu de +5.0)."
+  },
+  {
+    "move": "17. Re8+",
+    "grade": "great",
+    "coach": "Fourchette : vous attaquez le roi adverse et la dame adverse.",
+    "arrows": [
+      "e8f8 #f0a030",
+      "e8d8 #f0a030"
+    ],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "17... Kg7",
+    "grade": "inaccuracy",
+    "coach": null,
+    "arrows": [
+      "d8e8 #15781b"
+    ],
+    "squares": [],
+    "best": "Qxe8 — Qxe8 est mieux (+5.2 au lieu de +8.3)."
+  },
+  {
+    "move": "18. Rxd8",
+    "grade": "excellent",
+    "coach": "Vous avez capturé une dame vulnérable.",
+    "arrows": [
+      "f6h5 #3d9be9"
+    ],
+    "squares": [],
+    "best": "Nh5+ — Nh5+ est mieux (+8.3 au lieu de +7.3)."
+  },
+  {
+    "move": "18... Bxd8",
+    "grade": "excellent",
+    "coach": "Votre adversaire reprend la tour.",
+    "arrows": [
+      "a8d8 #15781b"
+    ],
+    "squares": [],
+    "best": "Raxd8 — Raxd8 est mieux (+7.3 au lieu de +8.1)."
+  },
+  {
+    "move": "19. Nh5+",
+    "grade": "best",
+    "coach": "Ce coup met votre cavalier à l’abri.",
+    "arrows": [],
+    "squares": [],
+    "best": null
+  },
+  {
+    "move": "19... Kg8",
+    "grade": "excellent",
+    "coach": null,
+    "arrows": [
+      "g7f8 #15781b"
+    ],
+    "squares": [],
+    "best": "Kf8 — Kf8 est mieux (+7.9 au lieu de +9.1)."
+  }
+]

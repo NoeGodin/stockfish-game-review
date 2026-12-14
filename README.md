@@ -26,3 +26,9 @@ Raccourcis : ← → coups · ↑ ↓ début/fin · `B` voir le meilleur coup (p
 ## Licence
 
 GPL-3.0 (voir `LICENSE`). Inclut Stockfish.js (GPLv3), chess.js (BSD-2), pièces cburnett (CC BY-SA 3.0), ouvertures lichess (CC0).
+
+## Développement
+
+- `npm test` : tests, dont les parties enregistrées dans `tests/snapshots/` (note, phrase du coach, flèches et cases de chaque coup). Si une règle change l'affichage d'une de ces parties, le test échoue et liste les coups modifiés.
+- `npm run snapshot:update` : accepte ces changements (à lancer seulement s'ils sont voulus).
+- Ajouter une partie : déposer `tests/snapshots/<nom>.input.json` (PGN + résultats Stockfish), puis `npm run snapshot:update`.
