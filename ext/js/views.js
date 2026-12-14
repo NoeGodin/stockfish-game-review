@@ -43,7 +43,7 @@ export function renderMoveList(root, { game, infos, current }) {
 }
 
 export function renderComment(root, {
-  game, results, infos, opening, current, showBest = true, coach = null,
+  game, results, infos, opening, current, showBest = true, coach = null, me = null,
 }) {
   if (current === 0) {
     root.innerHTML = '<p class="muted">Position de départ. Utilise ← → pour parcourir la partie.</p>';
@@ -69,7 +69,10 @@ export function renderComment(root, {
   if (text.best && !showBest) {
     html += '<div class="hidden-best">Meilleur coup caché — cherche-le, puis appuie sur <kbd>M</kbd>.</div>';
   } else if (text.best) {
-    const title = ['excellent', 'good'].includes(info.cls) ? 'Un peu plus précis :' : 'Il fallait jouer';
+    const isOpponent = me && move.color !== me;
+    const precise = ['excellent', 'good'].includes(info.cls);
+    let title = precise ? 'Un peu plus précis :' : 'Il fallait jouer';
+    if (isOpponent) title = precise ? 'Un peu plus précis pour l’adversaire :' : 'Son meilleur coup était';
     html += `<div class="best-box">
       <div class="best-title">${badgeHtml('best')}<span>${title} <b class="best-move">${esc(text.best.san)}</b></span>
         <button type="button" class="see-best" data-action="see-best" title="Jouer ce coup sur l’échiquier (B)">▶ Voir</button></div>
