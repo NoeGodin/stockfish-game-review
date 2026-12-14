@@ -60,7 +60,7 @@ test('explain: blunder hanging the queen', () => {
   assert.match(res.verdict.join(' '), /les Blancs perdent 8 points/);
   assert.match(res.details.join(' '), /elle peut être prise par le cavalier en c6/);
   assert.equal(res.best.san, 'Bc4');
-  assert.match(res.best.why, /rapporte 8 points de matériel de plus/);
+  assert.equal(res.best.why, 'Bc4 rapporte 8 points de matériel de plus.');
   assert.match(res.best.details.join(' '), /développement/);
 });
 
@@ -73,13 +73,13 @@ test('explain: engine move, missed mate', () => {
   });
   assert.equal(res.best, null);
   assert.match(res.details.join(' '), /échec et mat/);
-  assert.match(res.verdict.join(' '), /exactement ce que Stockfish/);
+  assert.equal(res.verdict.length, 0); // no filler text for the engine move
   const missed = explain({
     fen: g.positions[3], move: { uci: 'b8c6', color: 'b' }, info: { cls: 'blunder' },
     before: mateIn1, after: { lines: [{ evaluation: cp(-50), pv: ['e2e4'] }] },
   });
   assert.match(missed.verdict.join(' '), /il y avait un mat en 1/);
-  assert.match(missed.best.why, /force le mat en 1/);
+  assert.equal(missed.best.why, 'Qh4# force le mat en 1.');
 });
 
 test('explain: positional inaccuracy explains the eval in pawns', () => {
@@ -89,8 +89,8 @@ test('explain: positional inaccuracy explains the eval in pawns', () => {
     before: { lines: [{ evaluation: cp(190), pv: ['d4d5', 'e6d5'] }] },
     after: { lines: [{ evaluation: cp(80), pv: ['h7h6', 'g5h4'] }] },
   });
-  assert.match(res.verdict.join(' '), /passe de \+1\.9 à \+0\.8, en faveur des Noirs/);
-  assert.match(res.best.why, /garde un meilleur avantage \(\+1\.9 au lieu de \+0\.8\)/);
+  assert.deepEqual(res.verdict, ['La meilleure réponse adverse est h6.']);
+  assert.equal(res.best.why, 'd5 est mieux (+1.9 au lieu de +0.8).');
   assert.match(res.best.details.join(' '), /attaque le cavalier en c6/);
 });
 
@@ -104,6 +104,6 @@ test('explain: nearly-best move in a decided game stays short and relative', () 
   });
   assert.match(res.details.join(' '), /Le roi sort de l’échec en allant en g8/);
   assert.equal(res.verdict.length, 0);
-  assert.match(res.best.why, /partie reste gagnée de toute façon|déjà très difficile/);
+  assert.equal(res.best.why, 'Kf8 est mieux (+7.9 au lieu de +9.1).');
   assert.match(res.best.details.join(' '), /sort de l’échec en allant en f8/);
 });
