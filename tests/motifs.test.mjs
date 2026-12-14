@@ -11,7 +11,7 @@ test('opponent pin is told from my side, with arrows along the line', () => {
   const fen = pos('1. d4 e6 2. e4 Nc6 3. Nf3 Nf6 4. Nc3 Bb4', 7);
   const c = coachComment({ fen, uci: 'f8b4', me: 'w', cls: 'best', before: cp(60), after: cp(60) });
   assert.equal(c.text, 'Votre adversaire cloue votre cavalier : il ne peut plus défendre votre pion.');
-  assert.deepEqual(c.arrows.map((a) => `${a.from}${a.to}`), ['b4c3', 'c3e1', 'c3e4']);
+  assert.deepEqual(c.arrows.map((a) => `${a.from}${a.to}`), ['b4e1', 'c3e4']);
   assert.deepEqual(c.squares.map((s) => s.square), ['c3']);
 });
 
@@ -68,11 +68,18 @@ test('findLineTactics finds a skewer', () => {
   assert.equal(t[0].kind, 'skewer');
 });
 
-test('missed capture only when the best move may be shown', () => {
+test('a bad move without a named motif shows the opponent\'s answer as a threat', () => {
   const fen = pos('1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4', 6);
-  const args = { fen, uci: 'h2h3', me: 'w', cls: 'mistake', before: cp(150, ['f3e5']), after: cp(0, ['d4f3', 'd1f3']) };
-  assert.match(coachComment(args).text, /Vous pouviez prendre le pion adverse en e5\./);
-  assert.notEqual((coachComment({ ...args, showBest: false }) || {}).motif, 'missedCapture');
+  const args = { fen, uci: 'h2h3', me: 'w', cls: 'inaccuracy', before: cp(150, ['f3e5']), after: cp(100, ['d4f3', 'd1f3']) };
+  const c = coachComment(args);
+  assert.notEqual((c || {}).motif, 'missedCapture');
+  // 5...Ba5?? lets b4 attack the bishop.
+  const ba5 = coachComment({ fen: at(9), uci: 'b4a5', me: 'w', cls: 'blunder', before: cp(-50, ['b4c3']), after: cp(240, ['b2b4']) });
+  assert.equal(ba5.text, 'Cela vous permet de jouer b4, qui attaque son fou.');
+  assert.deepEqual(ba5.arrows.map((a) => `${a.from}${a.to}:${a.color}`), ['b2b4:#3d9be9', 'b4a5:#3d9be9']);
+  // Never praises the bad move's own intentions.
+  const nc3 = coachComment({ fen: at(6), uci: 'b1c3', me: 'w', cls: 'inaccuracy', before: cp(110), after: cp(50, ['d7d5']) });
+  assert.notEqual((nc3 || {}).motif, 'defends');
 });
 
 test('recapture, opponent possessive wording, king named first in a fork', () => {
@@ -112,7 +119,7 @@ test('allowing a pin on a defender, then breaking it', () => {
   assert.deepEqual(nc3.arrows.map((a) => `${a.from}${a.to}:${a.color}`), ['f8b4:#e5483b']);
   const b4 = coachComment({ fen: at(10), uci: 'b2b4', me: 'w', cls: 'great', before: cp(240), after: cp(190) });
   assert.equal(b4.text, 'Ce coup libère votre cavalier cloué, qui peut de nouveau défendre votre pion.');
-  assert.deepEqual(b4.arrows.map((a) => `${a.from}${a.to}`), ['f6e4']);
+  assert.deepEqual(b4.arrows.map((a) => `${a.from}${a.to}`), ['f6e4', 'c3e4']);
 });
 
 test('doubled isolated pawns after a capture', () => {
@@ -140,4 +147,11 @@ test('protecting only a piece that needed another defender', () => {
   // 15.Ne4 also guards f2, but the king already holds it against the lone bishop.
   const ne4 = coachComment({ fen: at(28), uci: 'c3e4', me: 'w', cls: 'good', before: cp(240), after: cp(220), ply: 28 });
   assert.equal(ne4, null);
+});
+
+test('a threat in an equally good second engine line still counts', () => {
+  const after = { lines: [{ evaluation: { kind: 'cp', cp: 50 }, pv: ['d7d5'] }, { evaluation: { kind: 'cp', cp: 50 }, pv: ['f8b4'] }] };
+  const c = coachComment({ fen: at(6), uci: 'b1c3', me: 'w', cls: 'inaccuracy', before: cp(110, ['e4e5']), after });
+  assert.equal(c.text, 'Cela permet à votre adversaire de clouer votre cavalier, qui défend votre pion.');
+  assert.deepEqual(c.arrows.map((a) => `${a.from}${a.to}`), ['f8b4']);
 });

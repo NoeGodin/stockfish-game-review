@@ -1,12 +1,15 @@
 // Coach comment: one sentence per move, chosen among detected tactical motifs, plus the
 // arrows / highlighted squares that illustrate it. Speaks to one player ("vous" = `me`).
 // Colours follow chess.com's coach, seen from `me`: orange = idea of the move,
-// red = threat against me, blue = a move I can play (best move, my good answer).
+// red = threat against me, blue = a move I can play (best move, my good answer),
+// green = the opponent's better move.
 // Arrows that reveal one of my engine moves carry `spoiler: true` (hidden while "M" is off).
 import { Chess } from '../vendor/chess.js';
 import { pieceSafety, VALUES } from './safety.js';
 
-export const COLORS = { idea: '#f0a030', mine: '#3d9be9', danger: '#e5483b', best: '#3d9be9' };
+export const COLORS = {
+  idea: '#f0a030', mine: '#3d9be9', danger: '#e5483b', best: '#3d9be9', theirBest: '#15781b',
+};
 
 const NAMES = { p: 'pion', n: 'cavalier', b: 'fou', r: 'tour', q: 'dame', k: 'roi' };
 const FEMININE = new Set(['r', 'q']);
@@ -20,6 +23,7 @@ const DIRS = {
 DIRS.q = [...DIRS.b, ...DIRS.r];
 const LINE_PLIES = 10;
 const OPENING_PLIES = 24; // "controls the centre" is only said in the opening
+const CLOSE_CP = 30; // a second engine line this close to the first is just as good
 const CP_PER_POINT = 60; // a claimed material loss must show in the eval: >= 60 cp per point
 const MATERIAL = { 1: 'un pion', 2: 'deux pions', 3: 'une pièce', 5: 'une tour', 9: 'la dame' };
 
@@ -166,10 +170,8 @@ function defendedBy(safety, square) {
   return found ? { square: found[0], ...found[1] } : null;
 }
 
-const lineArrows = (from, t) => [
-  { from, to: t.front.square, color: COLORS.idea },
-  { from: t.front.square, to: t.back.square, color: COLORS.idea },
-];
+/** One arrow from the slider through the front piece to the piece behind it. */
+const lineArrows = (from, t) => [{ from, to: t.back.square, color: COLORS.idea }];
 
 /** Builds the context shared by all detectors. */
 function context({ fen, uci, me, before, after, showBest, isRecapture, ply }) {
@@ -191,6 +193,7 @@ function context({ fen, uci, me, before, after, showBest, isRecapture, ply }) {
     ply,
     bestPv,
     replyPv,
+    replyLines: after ? after.lines : [],
     bestEval: before && before.lines[0] ? before.lines[0].evaluation : null,
     afterEval: after && after.lines[0] ? after.lines[0].evaluation : null,
     safetyBefore: pieceSafety(fen),
@@ -205,6 +208,20 @@ const say = (c, mine, theirs) => (c.isMe ? mine : theirs);
 const moveArrow = (c, move) => (move.color === c.me
   ? { from: move.from, to: move.to, color: COLORS.mine, spoiler: true }
   : { from: move.from, to: move.to, color: COLORS.danger });
+
+/**
+ * Engine answers after the move that are as good as the best one (within CLOSE_CP),
+ * as [{ chess, move }]: a threat counts even when the engine slightly prefers another move.
+ */
+function goodReplies(c) {
+  const top = c.replyLines[0];
+  if (!top) return [];
+  return c.replyLines
+    .filter((l) => l.pv[0] && (l === top || (l.evaluation.kind === 'cp' && top.evaluation.kind === 'cp'
+      && Math.abs(l.evaluation.cp - top.evaluation.cp) <= CLOSE_CP)))
+    .map((l) => safeMove(c.fenAfter, l.pv[0]))
+    .filter(Boolean);
+}
 
 /** First engine reply after the move, as { chess, move } (or null). */
 const firstReply = (c) => (c.replyPv[0] ? safeMove(c.fenAfter, c.replyPv[0]) : null);
@@ -310,10 +327,12 @@ const BAD = {
   },
 
   allowsPin(c) {
-    const reply = firstReply(c);
-    if (!reply) return null;
-    const pin = newTactics(c.fenAfter, reply.chess.fen(), reply.move.color).find((t) => t.kind === 'pin');
-    if (!pin) return null;
+    const found = goodReplies(c).map((reply) => ({
+      reply,
+      pin: newTactics(c.fenAfter, reply.chess.fen(), reply.move.color).find((t) => t.kind === 'pin'),
+    })).find((x) => x.pin);
+    if (!found) return null;
+    const { reply, pin } = found;
     const front = pieceName(pin.front.type, pin.front.color, c.me);
     const guarded = defendedBy(pieceSafety(reply.chess.fen()), pin.front.square);
     const arrows = [moveArrow(c, reply.move)];
@@ -327,18 +346,23 @@ const BAD = {
     };
   },
 
-  missedCapture(c) {
-    if (!c.showBest || !c.bestPv[0] || c.bestPv[0] === c.move.lan) return null;
-    const best = safeMove(c.fen, c.bestPv[0]);
-    if (!best || !best.move.captured) return null;
-    const gain = delta(c.fen, c.bestPv, c.move.color) - delta(c.fen, [c.move.lan, ...c.replyPv], c.move.color);
-    if (gain < 1) return null;
-    const victim = pieceName(best.move.captured, opp(c.move.color), c.me);
+  /** Fallback for a bad move: the opponent's best answer, when it attacks one of the mover's pieces. */
+  allowsReply(c) {
+    const reply = firstReply(c);
+    if (!reply || (!c.isMe && !c.showBest)) return null;
+    const target = Object.entries(pieceSafety(reply.chess.fen()))
+      .filter(([, info]) => info.color === c.move.color && info.type !== 'p' && info.inDanger
+        && info.attackers.some((a) => a.square === reply.move.to))
+      .sort(([, x], [, y]) => VALUES[y.type] - VALUES[x.type])[0];
+    if (!target) return null; // a quiet answer says nothing about why the move was bad
+    const [square, info] = target;
+    const what = `${reply.move.san}, qui attaque ${pieceName(info.type, info.color, c.me, !c.isMe)}`;
     return {
-      text: say(c, `Vous pouviez prendre ${victim} en ${best.move.to}.`, `Votre adversaire pouvait prendre ${victim} en ${best.move.to}.`),
-      arrows: c.isMe ? [{ from: best.move.from, to: best.move.to, color: COLORS.best, spoiler: true }] : [],
+      text: say(c, `Cela permet à votre adversaire de jouer ${what}.`, `Cela vous permet de jouer ${what}.`),
+      arrows: [moveArrow(c, reply.move), { ...moveArrow(c, reply.move), from: reply.move.to, to: square }],
     };
   },
+
 };
 
 const GOOD = {
@@ -432,11 +456,10 @@ const GOOD = {
     const tail = guarded ? `, qui peut de nouveau défendre ${pieceName(guarded.type, guarded.color, c.me, true)}` : '';
     return {
       text: say(c, `Ce coup libère ${name} cloué${tail}.`, `Votre adversaire libère ${name} cloué${tail}.`),
-      arrows: guarded ? [{
-        from: guarded.attackers[0].square,
-        to: guarded.square,
-        color: guarded.color === c.me ? COLORS.danger : COLORS.idea,
-      }] : [],
+      arrows: guarded ? [
+        { from: guarded.attackers[0].square, to: guarded.square, color: guarded.color === c.me ? COLORS.danger : COLORS.idea },
+        { from: freed.front.square, to: guarded.square, color: COLORS.idea },
+      ] : [],
     };
   },
 
@@ -535,9 +558,9 @@ const GOOD = {
     return null;
   },
 
-  /** In the opening: a knight or pawn that now controls central squares. */
+  /** In the opening: a knight that now controls central squares. */
   controlsCenter(c) {
-    if (c.ply > OPENING_PLIES || !['n', 'p'].includes(c.move.piece)) return null;
+    if (c.ply > OPENING_PLIES || c.move.piece !== 'n') return null;
     const covered = CENTER.filter((sq) => sq !== c.move.to
       && c.chess.attackers(sq, c.move.color).includes(c.move.to));
     if (!covered.length) return null;
@@ -548,7 +571,8 @@ const GOOD = {
   },
 };
 
-const BAD_ORDER = ['allowsMate', 'missedMate', 'hangs', 'allowsFork', 'allowsPin', 'losesMaterial', 'missedCapture'];
+// A bad move is explained by the danger it lets in, never by its own good intentions.
+const BAD_ORDER = ['allowsMate', 'missedMate', 'hangs', 'allowsFork', 'allowsPin', 'losesMaterial'];
 const TACTICAL_ORDER = ['mateGiven', 'createsFork', 'doublesPawns', 'discoveredAttack', 'createsLineTactic', 'recaptures',
   'unpins', 'capturedVulnerable', 'escapes', 'defends', 'threatens'];
 // Positional remarks: not said about mistakes, misses and blunders.
@@ -575,8 +599,8 @@ export function coachComment({
   if (!c) return null;
   // Each side's first move only names the opening: no positional remark.
   let order = ply < 2 ? TACTICAL_ORDER : [...TACTICAL_ORDER, ...POSITIONAL_ORDER];
-  if (cls === 'inaccuracy') order = [...BAD_ORDER, ...order];
-  else if (BAD_CLASSES.includes(cls)) order = [...BAD_ORDER, ...TACTICAL_ORDER];
+  if (cls === 'miss') order = BAD_ORDER;
+  else if (BAD_CLASSES.includes(cls)) order = [...BAD_ORDER, 'allowsReply'];
   for (const name of order) {
     const found = DETECTORS[name](c);
     if (found) return { arrows: [], squares: [], ...found, motif: name };
