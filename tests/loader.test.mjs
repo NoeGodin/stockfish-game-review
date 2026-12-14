@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { colorOf, loadFromInput } from '../ext/js/loader.js';
+import { loadFromInput } from '../ext/js/loader.js';
 
 const PGN = `[Event "Live Chess"]
 [White "Prof_Zizi"]
@@ -26,9 +26,8 @@ test('empty input is rejected', async () => {
   await assert.rejects(loadFromInput('   '), /Colle/);
 });
 
-test('the username picks the side to orient the board and the coach', async () => {
-  assert.equal((await loadFromInput(PGN, 'joannachmielecka')).myColor, 'b');
-  assert.equal((await loadFromInput(PGN, 'prof_zizi')).myColor, 'w');
-  assert.equal((await loadFromInput(PGN, '')).myColor, null);
-  assert.equal(colorOf({ White: 'a', Black: 'b' }, 'someone'), null);
+test('the chosen side orients the board and the coach', async () => {
+  assert.equal((await loadFromInput(PGN, 'b')).myColor, 'b');
+  assert.equal((await loadFromInput(PGN, 'w')).myColor, 'w');
+  assert.equal((await loadFromInput(PGN)).myColor, 'w');
 });

@@ -303,7 +303,8 @@ function setLoaderOpen(open) {
 }
 
 function bindControls() {
-  $('load-username').value = localStorage.getItem('username') || '';
+  const savedSide = localStorage.getItem('side') === 'b' ? 'b' : 'w';
+  document.querySelector(`input[name="side"][value="${savedSide}"]`).checked = true;
   $('first').onclick = () => goTo(0);
   $('prev').onclick = () => step(-1);
   $('next').onclick = () => step(1);
@@ -377,8 +378,9 @@ function bindControls() {
     e.preventDefault();
     $('load-error').textContent = '';
     try {
-      localStorage.setItem('username', $('load-username').value.trim());
-      await start(await loadFromInput($('load-input').value, $('load-username').value));
+      const side = document.querySelector('input[name="side"]:checked').value;
+      localStorage.setItem('side', side);
+      await start(await loadFromInput($('load-input').value, side));
     } catch (err) {
       $('load-error').textContent = err.message;
     }

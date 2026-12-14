@@ -37,7 +37,11 @@
     <form id="load-form">
       <h2>Analyser une partie</h2>
       <p class="muted">Colle un lien chess.com (<code>https://www.chess.com/game/live/…</code>) ou un PGN.</p>
-      <input id="load-username" type="text" autocomplete="off" placeholder="Ton pseudo chess.com (optionnel : le coach te parlera et l’échiquier sera de ton côté)">
+      <fieldset class="side-pick">
+        <legend>J’avais les</legend>
+        <label><input type="radio" name="side" value="w" checked> Blancs</label>
+        <label><input type="radio" name="side" value="b"> Noirs</label>
+      </fieldset>
       <textarea id="load-input" rows="8" placeholder="https://www.chess.com/game/live/123456789  ou  1. e4 e5 2. Nf3 …"></textarea>
       <div class="loader-actions">
         <button type="submit" class="primary">Analyser</button>

@@ -182,4 +182,9 @@ details summary:hover { color: var(--text); }
 .var-move { padding: 1px 3px; border-radius: 3px; }
 .var-move.active { background: var(--accent); color: #fff; font-weight: 700; }
 .resume { margin: 4px 0 6px; }
-#load-username { width: 100%; margin-bottom: 8px; background: #1f1e1c; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; }
+.side-pick { display: flex; align-items: center; gap: 6px; border: none; padding: 0; margin: 0 0 8px; }
+.side-pick legend { float: left; margin-right: 6px; color: var(--muted); }
+.side-pick label { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; background: #1f1e1c; }
+.side-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.side-pick label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.side-pick label:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }

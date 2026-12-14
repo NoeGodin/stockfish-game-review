@@ -25,23 +25,18 @@ export async function loadFromParams(params) {
 /** True inside the Chrome extension, false on the hosted web page (no chess.com access there). */
 const isExtension = () => typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
 
-/** Colour played by `username` in a PGN game, or null. */
-export function colorOf(headers, username) {
-  const name = (username || '').trim().toLowerCase();
-  if (!name) return null;
-  if ((headers.White || '').toLowerCase() === name) return 'w';
-  if ((headers.Black || '').toLowerCase() === name) return 'b';
-  return null;
-}
-
-export async function loadFromInput(text, username = '') {
+/**
+ * @param {string} text  chess.com link or PGN
+ * @param {'w'|'b'} side colour the user played in a PGN game (a link knows it already)
+ */
+export async function loadFromInput(text, side = 'w') {
   const value = text.trim();
   if (!value) throw new Error('Colle un lien de partie chess.com ou un PGN.');
   // A lone URL is a link; a PGN may also contain a chess.com URL (its [Link] header), so it is parsed as PGN.
   const isLink = /^\S+$/.test(value) && Boolean(parseGameUrl(value));
   if (!isLink) {
     const game = parsePgn(value);
-    return { ...game, myColor: colorOf(game.headers, username) };
+    return { ...game, myColor: side === 'b' ? 'b' : 'w' };
   }
   if (!isExtension()) {
     throw new Error('Les liens chess.com ne marchent qu’avec l’extension. Ici, colle le PGN : sur chess.com, Partager → PGN → Copier.');
