@@ -1,0 +1,13 @@
+.cbs-button {
+  position: fixed; right: 20px; bottom: 20px; z-index: 99999;
+  padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer;
+  background: #81b64c; color: #fff; font: 700 15px system-ui, sans-serif;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+}
+.cbs-button:hover { background: #95c95f; }
+.cbs-button:disabled { opacity: .6; cursor: wait; }
+.cbs-toast {
+  position: fixed; right: 20px; bottom: 70px; z-index: 99999; max-width: 360px;
+  padding: 10px 14px; border-radius: 8px; background: #312e2b; color: #fff;
+  font: 14px system-ui, sans-serif; box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+}
