@@ -80,7 +80,8 @@ export function createBoard(container) {
   svg.classList.add('board-arrows');
   container.append(grid, svg);
 
-  function render({ fen, orientation = 'w', lastMove = null, badge = null, arrows = [] }) {
+  /** safety: optional result of pieceSafety(fen), shows attacker/defender counts. */
+  function render({ fen, orientation = 'w', lastMove = null, badge = null, arrows = [], safety = null }) {
     const pieces = fenToPieces(fen);
     const cells = [];
     for (let y = 0; y < 8; y += 1) {
@@ -100,6 +101,14 @@ export function createBoard(container) {
           img.alt = pieces[sq];
           img.draggable = false;
           cell.append(img);
+        }
+        const info = safety && safety[sq];
+        if (info) {
+          if (info.inDanger) cell.classList.add('danger');
+          const att = info.type === 'k' ? 0 : info.attackers.length;
+          const def = info.type === 'k' ? 0 : info.defenders.length;
+          if (att) cell.insertAdjacentHTML('beforeend', `<span class="count att" title="Attaquée par ${att} pièce(s)">${att}</span>`);
+          if (def) cell.insertAdjacentHTML('beforeend', `<span class="count def" title="Protégée par ${def} pièce(s)">${def}</span>`);
         }
         if (badge && badge.square === sq && CLASSES[badge.cls]) {
           const b = document.createElement('span');
