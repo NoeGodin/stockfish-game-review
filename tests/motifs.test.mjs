@@ -10,8 +10,8 @@ const pos = (pgn, ply) => parsePgn(pgn).positions[ply];
 test('opponent pin is told from my side, with arrows along the line', () => {
   const fen = pos('1. d4 e6 2. e4 Nc6 3. Nf3 Nf6 4. Nc3 Bb4', 7);
   const c = coachComment({ fen, uci: 'f8b4', me: 'w', cls: 'best', before: cp(60), after: cp(60) });
-  assert.equal(c.text, 'Votre adversaire cloue votre cavalier contre votre roi.');
-  assert.deepEqual(c.arrows.map((a) => `${a.from}${a.to}`), ['b4c3', 'c3e1']);
+  assert.equal(c.text, 'Votre adversaire cloue votre cavalier : il ne peut plus défendre votre pion.');
+  assert.deepEqual(c.arrows.map((a) => `${a.from}${a.to}`), ['b4c3', 'c3e1', 'c3e4']);
   assert.deepEqual(c.squares.map((s) => s.square), ['c3']);
 });
 
@@ -25,7 +25,7 @@ test('hanging piece: the reply captures it', () => {
   const fen = pos('1. e4 e5 2. Qh5 Nc6', 4);
   const c = coachComment({ fen, uci: 'h5e5', me: 'w', cls: 'blunder', before: cp(0, ['f1c4']), after: cp(-900, ['c6e5']) });
   assert.equal(c.text, 'Ce coup laisse votre dame en prise.');
-  assert.deepEqual(c.arrows[0], { from: 'c6', to: 'e5', color: '#3d9be9' });
+  assert.deepEqual(c.arrows[0], { from: 'c6', to: 'e5', color: '#e5483b' });
 });
 
 test('allowing and missing mate', () => {
@@ -44,7 +44,7 @@ test('losing material along the line', () => {
   const fen = pos('1. e4 e5 2. Nf3', 3);
   const c = coachComment({ fen, uci: 'h7h6', me: 'b', cls: 'inaccuracy', before: cp(30, ['b8c6']), after: cp(120, ['d2d4', 'a7a6', 'd4e5']) });
   assert.equal(c.text, 'Vous allez finir par perdre un pion.');
-  assert.deepEqual(c.arrows[0], { from: 'd4', to: 'e5', color: '#3d9be9' });
+  assert.deepEqual(c.arrows[0], { from: 'd2', to: 'd4', color: '#e5483b' });
 });
 
 test('captured a vulnerable piece, escaped, defended, threatened', () => {
@@ -88,4 +88,44 @@ test('recapture, opponent possessive wording, king named first in a fork', () =>
 test('a miss without a detected motif still gets a sentence', () => {
   const c = coachComment({ fen: pos('1. e4 e5', 2), uci: 'a2a3', me: 'w', cls: 'miss', before: cp(30, ['g1f3']), after: cp(-80, ['g8f6']) });
   assert.equal(c.text, 'Vous n’avez pas profité de l’erreur de votre adversaire.');
+});
+
+const GAME = '1. d4 e6 2. e4 Nc6 3. Nf3 Nf6 4. Nc3 Bb4 5. a3 Ba5 6. b4 Bb6 7. d5 exd5 8. exd5 Ne7 9. Bc4 c5 10. O-O d6 11. Bg5 h6 12. Bxf6 gxf6';
+const at = (ply) => pos(GAME, ply);
+
+test('opening ideas: freeing a bishop, controlling the centre', () => {
+  const e4 = coachComment({ fen: at(2), uci: 'e2e4', me: 'w', cls: 'book', before: cp(30), after: cp(30), ply: 2 });
+  assert.equal(e4.text, 'Ce coup libère le passage pour votre fou.');
+  assert.equal(e4.arrows[0].from, 'f1');
+  const nc6 = coachComment({ fen: at(3), uci: 'b8c6', me: 'w', cls: 'book', before: cp(30), after: cp(30), ply: 3 });
+  assert.equal(nc6.text, 'Votre adversaire étend son contrôle du centre.');
+  assert.deepEqual(nc6.arrows.map((a) => a.to).sort(), ['d4', 'e5']);
+  const d6 = coachComment({ fen: at(19), uci: 'd7d6', me: 'w', cls: 'great', before: cp(150), after: cp(150), ply: 19 });
+  assert.deepEqual(d6.arrows.map((a) => `${a.from}${a.to}`), ['c8g4']);
+});
+
+test('allowing a pin on a defender, then breaking it', () => {
+  const nc3 = coachComment({ fen: at(6), uci: 'b1c3', me: 'w', cls: 'inaccuracy', before: cp(110, ['e4e5']), after: cp(50, ['f8b4']) });
+  assert.equal(nc3.text, 'Cela permet à votre adversaire de clouer votre cavalier, qui défend votre pion.');
+  assert.deepEqual(nc3.arrows.map((a) => `${a.from}${a.to}:${a.color}`), ['f8b4:#e5483b', 'c3e4:#f0a030']);
+  const b4 = coachComment({ fen: at(10), uci: 'b2b4', me: 'w', cls: 'great', before: cp(240), after: cp(190) });
+  assert.equal(b4.text, 'Ce coup libère votre cavalier cloué, qui peut de nouveau défendre votre pion.');
+});
+
+test('doubled isolated pawns after a capture', () => {
+  const c = coachComment({ fen: at(22), uci: 'g5f6', me: 'w', cls: 'great', before: cp(280), after: cp(300, ['g7f6']) });
+  assert.match(c.text, /^Vous obligez votre adversaire à avoir des pions doublés isolés/);
+  assert.deepEqual(c.squares.map((q) => q.square).sort(), ['f6', 'f7']);
+});
+
+test('my engine answer is a blue spoiler arrow, the opponent\'s a red threat', () => {
+  // 9...c5 drops material to d5-d6: my winning answer.
+  const c = coachComment({ fen: at(17), uci: 'c7c5', me: 'w', cls: 'blunder', before: cp(40, ['e8g8', 'e1g1', 'd7d6', 'c3a4']),
+    after: cp(420, ['d5d6', 'e8g8', 'd6e7', 'd8e7', 'd1e2', 'f8e8', 'e1g1', 'c5b4', 'e2e7', 'e8e7']) });
+  assert.deepEqual(c.arrows[0], { from: 'd5', to: 'd6', color: '#3d9be9', spoiler: true });
+});
+
+test('no material-loss claim when the eval barely moves', () => {
+  const c = coachComment({ fen: at(6), uci: 'b1c3', me: 'w', cls: 'inaccuracy', before: cp(110), after: cp(50, ['e4d2']) });
+  assert.notEqual((c || {}).motif, 'losesMaterial');
 });

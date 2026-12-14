@@ -1,27 +1,32 @@
 // Coach comment: one sentence per move, chosen among detected tactical motifs, plus the
 // arrows / highlighted squares that illustrate it. Speaks to one player ("vous" = `me`).
-// Colours follow chess.com's coach: orange = idea of the move, blue = opponent's answer,
-// red = danger / lost piece, green = better move.
+// Colours follow chess.com's coach, seen from `me`: orange = idea of the move,
+// red = threat against me, blue = a move I can play (best move, my good answer).
+// Arrows that reveal one of my engine moves carry `spoiler: true` (hidden while "M" is off).
 import { Chess } from '../vendor/chess.js';
 import { pieceSafety, VALUES } from './safety.js';
 
-export const COLORS = { idea: '#f0a030', reply: '#3d9be9', danger: '#e5483b', better: '#15781b' };
+export const COLORS = { idea: '#f0a030', mine: '#3d9be9', danger: '#e5483b', best: '#3d9be9' };
 
 const NAMES = { p: 'pion', n: 'cavalier', b: 'fou', r: 'tour', q: 'dame', k: 'roi' };
 const FEMININE = new Set(['r', 'q']);
 const BAD_CLASSES = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const FILES = 'abcdefgh';
+const CENTER = ['d4', 'e4', 'd5', 'e5'];
 const DIRS = {
   b: [[1, 1], [1, -1], [-1, 1], [-1, -1]],
   r: [[1, 0], [-1, 0], [0, 1], [0, -1]],
 };
 DIRS.q = [...DIRS.b, ...DIRS.r];
-const LINE_PLIES = 8;
+const LINE_PLIES = 10;
+const OPENING_PLIES = 24; // "controls the centre" is only said in the opening
+const CP_PER_POINT = 60; // a claimed material loss must show in the eval: >= 60 cp per point
 const MATERIAL = { 1: 'un pion', 2: 'deux pions', 3: 'une pièce', 5: 'une tour', 9: 'la dame' };
 
 const toMove = (uci) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
 const opp = (c) => (c === 'w' ? 'b' : 'w');
-const materialFr = (n) => MATERIAL[n] || `${n} points de matériel`;
+const materialFr = (n) => MATERIAL[n] || 'du matériel';
+const article = (type) => (FEMININE.has(type) ? 'la' : 'le');
 
 /**
  * "votre cavalier" / "le cavalier adverse", seen from `me`.
@@ -70,10 +75,25 @@ function playLine(fen, line, max = LINE_PLIES) {
   return { fens, moves };
 }
 
-const delta = (fen, line, color) => {
-  const { fens } = playLine(fen, line);
-  return material(fens[fens.length - 1], color) - material(fen, color);
-};
+const canRecapture = (fen, square) => new Chess(fen).moves({ verbose: true }).some((m) => m.to === square && m.captured);
+
+/**
+ * Material change for `color` along a line. A line cut in the middle of an exchange (its last
+ * capture can be taken back) is read before that capture.
+ */
+function delta(fen, line, color) {
+  const { fens, moves } = playLine(fen, line);
+  let at = moves.length;
+  while (at > 0 && moves[at - 1].captured && canRecapture(fens[at], moves[at - 1].to)) at -= 1;
+  return material(fens[at], color) - material(fen, color);
+}
+
+/** Centipawns `color` gives away between two White-POV evals (null when one is a mate score). */
+function cpDrop(beforeEval, afterEval, color) {
+  if (!beforeEval || !afterEval || beforeEval.kind !== 'cp' || afterEval.kind !== 'cp') return null;
+  const sign = color === 'w' ? 1 : -1;
+  return (beforeEval.cp - afterEval.cp) * sign;
+}
 
 function pieceAt(chess, square) {
   const p = chess.get(square);
@@ -135,13 +155,24 @@ function forkTargets(fen, square, color) {
     .sort((a, b) => VALUES[b.type] - VALUES[a.type]);
 }
 
+/** Most valuable piece (not the king) that the piece on `square` defends while it is attacked. */
+function defendedBy(safety, square) {
+  const piece = safety[square];
+  if (!piece) return null;
+  const found = Object.entries(safety)
+    .filter(([sq, info]) => sq !== square && info.color === piece.color && info.type !== 'k'
+      && info.attackers.length > 0 && info.defenders.some((d) => d.square === square))
+    .sort(([, x], [, y]) => VALUES[y.type] - VALUES[x.type])[0];
+  return found ? { square: found[0], ...found[1] } : null;
+}
+
 const lineArrows = (from, t) => [
   { from, to: t.front.square, color: COLORS.idea },
   { from: t.front.square, to: t.back.square, color: COLORS.idea },
 ];
 
 /** Builds the context shared by all detectors. */
-function context({ fen, uci, me, before, after, showBest, isRecapture }) {
+function context({ fen, uci, me, before, after, showBest, isRecapture, ply }) {
   const played = safeMove(fen, uci);
   if (!played) return null;
   const { chess, move } = played;
@@ -157,6 +188,7 @@ function context({ fen, uci, me, before, after, showBest, isRecapture }) {
     isMe: move.color === me,
     showBest,
     isRecapture,
+    ply,
     bestPv,
     replyPv,
     bestEval: before && before.lines[0] ? before.lines[0].evaluation : null,
@@ -169,19 +201,52 @@ function context({ fen, uci, me, before, after, showBest, isRecapture }) {
 const isMateFor = (ev, color) => ev && ev.kind === 'mate' && ev.side === color && ev.moves > 0;
 const say = (c, mine, theirs) => (c.isMe ? mine : theirs);
 
+/** Arrow of a move played by `color`: blue (a spoiler) when it is mine, red when it threatens me. */
+const moveArrow = (c, move) => (move.color === c.me
+  ? { from: move.from, to: move.to, color: COLORS.mine, spoiler: true }
+  : { from: move.from, to: move.to, color: COLORS.danger });
+
+/** First engine reply after the move, as { chess, move } (or null). */
+const firstReply = (c) => (c.replyPv[0] ? safeMove(c.fenAfter, c.replyPv[0]) : null);
+
+/** Pawns of `color` grouped by file. */
+function pawnFiles(fen, color) {
+  const files = {};
+  for (const row of new Chess(fen).board()) {
+    for (const p of row) {
+      if (p && p.type === 'p' && p.color === color) (files[p.square[0]] ||= []).push(p.square);
+    }
+  }
+  return files;
+}
+
+/** Squares a bishop or queen on `square` reaches (stops at the first piece, included). */
+function slidingReach(chess, square, type) {
+  const out = [];
+  for (const [df, dr] of DIRS[type]) {
+    let f = FILES.indexOf(square[0]) + df;
+    let r = Number(square[1]) + dr;
+    while (f >= 0 && f < 8 && r >= 1 && r <= 8) {
+      out.push(FILES[f] + r);
+      if (chess.get(FILES[f] + r)) break;
+      f += df;
+      r += dr;
+    }
+  }
+  return out;
+}
+
 // --- Detectors: each returns { text, arrows?, squares? } or null. -------------------------
 
-const DETECTORS = {
-  mateGiven(c) {
-    return c.chess.isCheckmate() ? { text: 'Échec et mat !' } : null;
-  },
-
+const BAD = {
   allowsMate(c) {
-    if (!isMateFor(c.afterEval, opp(c.move.color)) || !c.replyPv[0]) return null;
+    if (!isMateFor(c.afterEval, opp(c.move.color))) return null;
+    const reply = firstReply(c);
+    if (!reply) return null;
     const n = c.afterEval.moves;
     return {
       text: say(c, `Cela permet à votre adversaire de mater en ${n}.`, `Cela vous permet de mater en ${n}.`),
-      arrows: [{ ...toMove(c.replyPv[0]), color: COLORS.reply }],
+      arrows: [moveArrow(c, reply.move)],
     };
   },
 
@@ -192,29 +257,27 @@ const DETECTORS = {
   },
 
   hangs(c) {
-    const reply = c.replyPv[0] && safeMove(c.fenAfter, c.replyPv[0]);
+    const reply = firstReply(c);
     if (!reply || !reply.move.captured) return null;
     const target = c.safetyAfter[reply.move.to];
     if (!target || target.color !== c.move.color || !target.inDanger) return null;
     return {
-      text: `Ce coup laisse ${pieceName(target.type, target.color, c.me)} en prise.`,
-      arrows: [{ from: reply.move.from, to: reply.move.to, color: COLORS.reply }],
+      text: say(c, `Ce coup laisse ${pieceName(target.type, target.color, c.me)} en prise.`,
+        `Votre adversaire laisse ${pieceName(target.type, target.color, c.me, true)} en prise.`),
+      arrows: [moveArrow(c, reply.move)],
       squares: [{ square: reply.move.to, color: COLORS.danger }],
     };
   },
 
   allowsFork(c) {
-    const reply = c.replyPv[0] && safeMove(c.fenAfter, c.replyPv[0]);
+    const reply = firstReply(c);
     if (!reply) return null;
     const targets = forkTargets(reply.chess.fen(), reply.move.to, reply.move.color);
     if (targets.length < 2) return null;
     const names = listFr(targets.slice(0, 2).map((t) => pieceName(t.type, t.color, c.me, true)));
     return {
       text: say(c, `Cela permet une fourchette sur ${names}.`, `Votre adversaire permet une fourchette sur ${names}.`),
-      arrows: [
-        { from: reply.move.from, to: reply.move.to, color: COLORS.reply },
-        ...targets.slice(0, 2).map((t) => ({ from: reply.move.to, to: t.square, color: COLORS.danger })),
-      ],
+      arrows: [moveArrow(c, reply.move)],
     };
   },
 
@@ -222,24 +285,30 @@ const DETECTORS = {
     const lost = -delta(c.fen, [c.move.lan, ...c.replyPv], c.move.color);
     const bestLost = c.bestPv.length ? -delta(c.fen, c.bestPv, c.move.color) : lost;
     if (lost < 1 || lost - bestLost < 1) return null;
-    const { moves } = playLine(c.fenAfter, c.replyPv);
-    const capture = moves.find((m) => m.color !== c.move.color && m.captured);
+    const drop = cpDrop(c.bestEval, c.afterEval, c.move.color);
+    if (drop !== null && drop < (lost - bestLost) * CP_PER_POINT) return null;
+    const reply = firstReply(c);
     return {
       text: say(c, `Vous allez finir par perdre ${materialFr(lost)}.`, `Votre adversaire va finir par perdre ${materialFr(lost)}.`),
-      arrows: capture ? [{ from: capture.from, to: capture.to, color: COLORS.reply }] : [],
-      squares: capture ? [{ square: capture.to, color: COLORS.danger }] : [],
+      arrows: reply ? [moveArrow(c, reply.move)] : [],
     };
   },
 
   allowsPin(c) {
-    const reply = c.replyPv[0] && safeMove(c.fenAfter, c.replyPv[0]);
+    const reply = firstReply(c);
     if (!reply) return null;
     const pin = newTactics(c.fenAfter, reply.chess.fen(), reply.move.color).find((t) => t.kind === 'pin');
     if (!pin) return null;
+    const front = pieceName(pin.front.type, pin.front.color, c.me);
+    const guarded = defendedBy(pieceSafety(reply.chess.fen()), pin.front.square);
+    const arrows = [moveArrow(c, reply.move)];
+    if (guarded) arrows.push({ from: pin.front.square, to: guarded.square, color: COLORS.idea });
+    const what = guarded
+      ? `${front}, qui défend ${pieceName(guarded.type, guarded.color, c.me)}`
+      : `${front} contre ${pieceName(pin.back.type, pin.back.color, c.me)}`;
     return {
-      text: say(c, `Votre adversaire peut clouer ${pieceName(pin.front.type, pin.front.color, c.me)} contre ${pieceName(pin.back.type, pin.back.color, c.me)}.`,
-        `Vous pouvez clouer ${pieceName(pin.front.type, pin.front.color, c.me)} contre ${pieceName(pin.back.type, pin.back.color, c.me)}.`),
-      arrows: [{ ...toMove(c.replyPv[0]), color: COLORS.reply }, ...lineArrows(reply.move.to, pin)],
+      text: say(c, `Cela permet à votre adversaire de clouer ${what}.`, `Cela vous permet de clouer ${what}.`),
+      arrows,
       squares: [{ square: pin.front.square, color: COLORS.danger }],
     };
   },
@@ -253,8 +322,14 @@ const DETECTORS = {
     const victim = pieceName(best.move.captured, opp(c.move.color), c.me);
     return {
       text: say(c, `Vous pouviez prendre ${victim} en ${best.move.to}.`, `Votre adversaire pouvait prendre ${victim} en ${best.move.to}.`),
-      arrows: [{ from: best.move.from, to: best.move.to, color: COLORS.better }],
+      arrows: [{ from: best.move.from, to: best.move.to, color: COLORS.best, spoiler: c.isMe }],
     };
+  },
+};
+
+const GOOD = {
+  mateGiven(c) {
+    return c.chess.isCheckmate() ? { text: 'Échec et mat !' } : null;
   },
 
   createsFork(c) {
@@ -267,15 +342,24 @@ const DETECTORS = {
     };
   },
 
-  createsLineTactic(c) {
-    const t = newTactics(c.fen, c.fenAfter, c.move.color)[0];
-    if (!t) return null;
-    const front = pieceName(t.front.type, t.front.color, c.me);
-    const back = pieceName(t.back.type, t.back.color, c.me);
-    const text = t.kind === 'pin'
-      ? say(c, `Vous clouez ${front} contre ${back}.`, `Votre adversaire cloue ${front} contre ${back}.`)
-      : say(c, `Enfilade : ${front} doit bouger et ${back} tombera.`, `Enfilade : ${front} doit bouger et ${back} tombera.`);
-    return { text, arrows: lineArrows(t.from, t), squares: [{ square: t.front.square, color: COLORS.danger }] };
+  /** A capture the opponent must take back with a pawn, leaving doubled (isolated) pawns. */
+  doublesPawns(c) {
+    if (!c.move.captured) return null;
+    const reply = firstReply(c);
+    if (!reply || reply.move.piece !== 'p' || !reply.move.captured || reply.move.to !== c.move.to) return null;
+    const victim = reply.move.color;
+    const before = pawnFiles(c.fenAfter, victim);
+    const after = pawnFiles(reply.chess.fen(), victim);
+    const file = reply.move.to[0];
+    if ((before[file] || []).length >= 2 || (after[file] || []).length < 2) return null;
+    const i = FILES.indexOf(file);
+    const isolated = ![FILES[i - 1], FILES[i + 1]].some((f) => f && after[f]);
+    const kind = isolated ? 'des pions doublés isolés' : 'des pions doublés';
+    return {
+      text: say(c, `Vous obligez votre adversaire à avoir ${kind}, ce qui affaiblit sa structure de pions.`,
+        `Votre adversaire vous oblige à avoir ${kind}, ce qui affaiblit votre structure de pions.`),
+      squares: after[file].map((square) => ({ square, color: COLORS.danger })),
+    };
   },
 
   discoveredAttack(c) {
@@ -294,9 +378,53 @@ const DETECTORS = {
     return null;
   },
 
+  createsLineTactic(c) {
+    const t = newTactics(c.fen, c.fenAfter, c.move.color)[0];
+    if (!t) return null;
+    const front = pieceName(t.front.type, t.front.color, c.me);
+    const back = pieceName(t.back.type, t.back.color, c.me);
+    const arrows = lineArrows(t.from, t);
+    const squares = [{ square: t.front.square, color: COLORS.danger }];
+    if (t.kind === 'skewer') {
+      return { text: `Enfilade : ${front} doit bouger et ${back} tombera.`, arrows, squares };
+    }
+    const guarded = defendedBy(c.safetyAfter, t.front.square);
+    if (guarded) {
+      const g = pieceName(guarded.type, guarded.color, c.me);
+      arrows.push({ from: t.front.square, to: guarded.square, color: COLORS.danger });
+      return {
+        text: say(c, `Vous clouez ${front} : il ne peut plus défendre ${g}.`,
+          `Votre adversaire cloue ${front} : il ne peut plus défendre ${g}.`),
+        arrows,
+        squares,
+      };
+    }
+    return {
+      text: say(c, `Vous clouez ${front} contre ${back}.`, `Votre adversaire cloue ${front} contre ${back}.`),
+      arrows,
+      squares,
+    };
+  },
+
+  /** The move blocks or chases away a piece that pinned one of the mover's pieces. */
+  unpins(c) {
+    const enemy = opp(c.move.color);
+    const after = new Set(findLineTactics(c.fenAfter, enemy).filter((t) => t.kind === 'pin').map((t) => t.front.square));
+    const freed = findLineTactics(c.fen, enemy)
+      .find((t) => t.kind === 'pin' && t.front.square !== c.move.from && !after.has(t.front.square));
+    if (!freed) return null;
+    const name = pieceName(freed.front.type, freed.front.color, c.me, true);
+    const guarded = defendedBy(c.safetyAfter, freed.front.square);
+    const tail = guarded ? `, qui peut de nouveau défendre ${pieceName(guarded.type, guarded.color, c.me, true)}` : '';
+    return {
+      text: say(c, `Ce coup libère ${name} cloué${tail}.`, `Votre adversaire libère ${name} cloué${tail}.`),
+      arrows: guarded ? [{ from: freed.front.square, to: guarded.square, color: COLORS.idea }] : [],
+    };
+  },
+
   recaptures(c) {
     if (!c.isRecapture || !c.move.captured) return null;
-    const name = `${FEMININE.has(c.move.captured) ? 'la' : 'le'} ${NAMES[c.move.captured]}`;
+    const name = `${article(c.move.captured)} ${NAMES[c.move.captured]}`;
     return { text: say(c, `Vous reprenez ${name}.`, `Votre adversaire reprend ${name}.`) };
   },
 
@@ -345,11 +473,63 @@ const DETECTORS = {
       arrows: [{ from: c.move.to, to: sq, color: c.isMe ? COLORS.idea : COLORS.danger }],
     };
   },
+
+  /** The moved piece now guards an attacked piece or pawn it did not guard before. */
+  protects(c) {
+    const guarded = Object.entries(c.safetyAfter)
+      .filter(([sq, info]) => sq !== c.move.to && info.color === c.move.color && info.type !== 'k'
+        && info.attackers.length > 0 && info.defenders.some((d) => d.square === c.move.to)
+        && !(c.safetyBefore[sq] && c.safetyBefore[sq].defenders.some((d) => d.square === c.move.from)))
+      .sort(([, x], [, y]) => VALUES[y.type] - VALUES[x.type])[0];
+    if (!guarded) return null;
+    const [sq, info] = guarded;
+    const name = pieceName(info.type, info.color, c.me, true);
+    return {
+      text: say(c, `Ce coup protège ${name}.`, `Votre adversaire protège ${name}.`),
+      arrows: [{ from: c.move.to, to: sq, color: COLORS.idea }],
+    };
+  },
+
+  /** A pawn move that opens a diagonal for a bishop. */
+  opensLine(c) {
+    if (c.move.piece !== 'p') return null;
+    const before = new Chess(c.fen);
+    for (const row of c.chess.board()) {
+      for (const p of row) {
+        if (!p || p.color !== c.move.color || p.type !== 'b') continue;
+        const was = new Set(slidingReach(before, p.square, 'b'));
+        const gained = slidingReach(c.chess, p.square, 'b').filter((sq) => !was.has(sq) && !c.chess.get(sq));
+        if (gained.length < 2) continue;
+        const safe = gained.filter((sq) => c.chess.attackers(sq, opp(c.move.color)).length === 0);
+        const target = safe[safe.length - 1] || gained[0];
+        return {
+          text: say(c, 'Ce coup libère le passage pour votre fou.', 'Votre adversaire libère le passage pour son fou.'),
+          arrows: [{ from: p.square, to: target, color: COLORS.idea }],
+        };
+      }
+    }
+    return null;
+  },
+
+  /** In the opening: a knight or pawn that now controls central squares. */
+  controlsCenter(c) {
+    if (c.ply > OPENING_PLIES || !['n', 'p'].includes(c.move.piece)) return null;
+    const covered = CENTER.filter((sq) => sq !== c.move.to
+      && c.chess.attackers(sq, c.move.color).includes(c.move.to));
+    if (!covered.length) return null;
+    return {
+      text: say(c, 'Ce coup étend votre contrôle du centre.', 'Votre adversaire étend son contrôle du centre.'),
+      arrows: covered.map((to) => ({ from: c.move.to, to, color: COLORS.idea })),
+    };
+  },
 };
 
-const BAD_ORDER = ['allowsMate', 'missedMate', 'hangs', 'allowsFork', 'losesMaterial', 'allowsPin', 'missedCapture'];
-const GOOD_ORDER = ['mateGiven', 'createsFork', 'discoveredAttack', 'createsLineTactic', 'recaptures', 'capturedVulnerable',
-  'escapes', 'defends', 'threatens'];
+const BAD_ORDER = ['allowsMate', 'missedMate', 'hangs', 'allowsFork', 'allowsPin', 'losesMaterial', 'missedCapture'];
+const TACTICAL_ORDER = ['mateGiven', 'createsFork', 'doublesPawns', 'discoveredAttack', 'createsLineTactic', 'recaptures',
+  'unpins', 'capturedVulnerable', 'escapes', 'defends', 'threatens'];
+// Positional remarks: not said about mistakes, misses and blunders.
+const POSITIONAL_ORDER = ['opensLine', 'controlsCenter', 'protects'];
+const DETECTORS = { ...BAD, ...GOOD };
 
 /**
  * @param {object} p
@@ -361,14 +541,17 @@ const GOOD_ORDER = ['mateGiven', 'createsFork', 'discoveredAttack', 'createsLine
  * @param {object} [p.after]    engine result after the move
  * @param {boolean} [p.showBest] whether the better move may be revealed
  * @param {boolean} [p.isRecapture] the move takes back on the square of the previous capture
- * @returns {{ text: string, arrows: object[], squares: object[] } | null}
+ * @param {number} [p.ply]      index of the move in the game (0 = first move)
+ * @returns {{ text: string, arrows: object[], squares: object[], motif: string } | null}
  */
 export function coachComment({
-  fen, uci, me, cls, before, after, showBest = true, isRecapture = false,
+  fen, uci, me, cls, before, after, showBest = true, isRecapture = false, ply = 0,
 }) {
-  const c = context({ fen, uci, me, before, after, showBest, isRecapture });
+  const c = context({ fen, uci, me, before, after, showBest, isRecapture, ply });
   if (!c) return null;
-  const order = BAD_CLASSES.includes(cls) ? [...BAD_ORDER, ...GOOD_ORDER] : ['mateGiven', ...GOOD_ORDER];
+  let order = [...TACTICAL_ORDER, ...POSITIONAL_ORDER];
+  if (cls === 'inaccuracy') order = [...BAD_ORDER, ...order];
+  else if (BAD_CLASSES.includes(cls)) order = [...BAD_ORDER, ...TACTICAL_ORDER];
   for (const name of order) {
     const found = DETECTORS[name](c);
     if (found) return { arrows: [], squares: [], ...found, motif: name };
