@@ -1,0 +1,145 @@
+// Board rendering: squares, pieces, last-move highlight, classification badge, arrows.
+import { CLASSES } from '../lib/classify.js';
+
+const FILES = 'abcdefgh';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function fenToPieces(fen) {
+  const pieces = {};
+  fen.split(' ')[0].split('/').forEach((row, r) => {
+    let f = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) { f += Number(ch); continue; }
+      const color = ch === ch.toUpperCase() ? 'w' : 'b';
+      pieces[FILES[f] + (8 - r)] = color + ch.toUpperCase();
+      f += 1;
+    }
+  });
+  return pieces;
+}
+
+/** Display coordinates (0-7 col/row from top-left) of a square. */
+function squareXY(square, orientation) {
+  const file = FILES.indexOf(square[0]);
+  const rank = Number(square[1]) - 1;
+  return orientation === 'w' ? { x: file, y: 7 - rank } : { x: 7 - file, y: rank };
+}
+
+function arrowPolygon(from, to, orientation) {
+  const a = squareXY(from, orientation);
+  const b = squareXY(to, orientation);
+  const [x1, y1, x2, y2] = [a.x + 0.5, a.y + 0.5, b.x + 0.5, b.y + 0.5];
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
+  const [px, py] = [-uy, ux];
+  const shaft = 0.09;
+  const headW = 0.22;
+  const headL = 0.38;
+  const sx = x1 + ux * 0.2;
+  const sy = y1 + uy * 0.2;
+  const hx = x2 - ux * headL;
+  const hy = y2 - uy * headL;
+  return [
+    [sx + px * shaft, sy + py * shaft], [hx + px * shaft, hy + py * shaft],
+    [hx + px * headW, hy + py * headW], [x2, y2],
+    [hx - px * headW, hy - py * headW], [hx - px * shaft, hy - py * shaft],
+    [sx - px * shaft, sy - py * shaft],
+  ].map((p) => p.map((n) => n.toFixed(3)).join(',')).join(' ');
+}
+
+const ANIM_MS = 200;
+const MAX_ANIMATED = 4; // more changes than this (jump in the game) = no animation
+
+/** Pairs squares that lost a piece with squares that gained the same piece (nearest first). */
+function pieceMoves(prev, next) {
+  const gone = Object.keys(prev).filter((sq) => prev[sq] !== next[sq]);
+  const came = Object.keys(next).filter((sq) => next[sq] !== prev[sq]);
+  if (came.length > MAX_ANIMATED) return [];
+  const used = new Set();
+  const dist = (s1, s2) => Math.abs(s1.charCodeAt(0) - s2.charCodeAt(0)) + Math.abs(s1[1] - s2[1]);
+  return came.flatMap((to) => {
+    const from = gone
+      .filter((sq) => !used.has(sq) && prev[sq] === next[to])
+      .sort((x, y) => dist(x, to) - dist(y, to))[0];
+    if (!from) return [];
+    used.add(from);
+    return [{ from, to }];
+  });
+}
+
+export function createBoard(container) {
+  let prevPieces = null;
+  let prevOrientation = null;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  container.classList.add('board');
+  const grid = document.createElement('div');
+  grid.className = 'board-grid';
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 8 8');
+  svg.classList.add('board-arrows');
+  container.append(grid, svg);
+
+  function render({ fen, orientation = 'w', lastMove = null, badge = null, arrows = [] }) {
+    const pieces = fenToPieces(fen);
+    const cells = [];
+    for (let y = 0; y < 8; y += 1) {
+      for (let x = 0; x < 8; x += 1) {
+        const file = orientation === 'w' ? x : 7 - x;
+        const rank = orientation === 'w' ? 7 - y : y;
+        const sq = FILES[file] + (rank + 1);
+        const cell = document.createElement('div');
+        cell.className = `sq ${(file + rank) % 2 === 0 ? 'dark' : 'light'}`;
+        cell.dataset.square = sq;
+        if (lastMove && (sq === lastMove.from || sq === lastMove.to)) cell.classList.add('last');
+        if (x === 0) cell.insertAdjacentHTML('beforeend', `<span class="coord rank">${rank + 1}</span>`);
+        if (y === 7) cell.insertAdjacentHTML('beforeend', `<span class="coord file">${FILES[file]}</span>`);
+        if (pieces[sq]) {
+          const img = document.createElement('img');
+          img.src = `assets/pieces/${pieces[sq]}.svg`;
+          img.alt = pieces[sq];
+          img.draggable = false;
+          cell.append(img);
+        }
+        if (badge && badge.square === sq && CLASSES[badge.cls]) {
+          const b = document.createElement('span');
+          b.className = 'sq-badge';
+          b.style.background = CLASSES[badge.cls].color;
+          b.textContent = CLASSES[badge.cls].symbol;
+          b.title = CLASSES[badge.cls].label;
+          cell.append(b);
+        }
+        cells.push(cell);
+      }
+    }
+    grid.replaceChildren(...cells);
+    if (prevPieces && prevOrientation === orientation && !reduceMotion) {
+      animate(pieceMoves(prevPieces, pieces), orientation);
+    }
+    prevPieces = pieces;
+    prevOrientation = orientation;
+    svg.replaceChildren(...arrows.map(({ from, to, color }) => {
+      const poly = document.createElementNS(SVG_NS, 'polygon');
+      poly.setAttribute('points', arrowPolygon(from, to, orientation));
+      poly.setAttribute('fill', color);
+      poly.setAttribute('opacity', '0.8');
+      return poly;
+    }));
+  }
+
+  function animate(moves, orientation) {
+    moves.forEach(({ from, to }) => {
+      const img = grid.querySelector(`[data-square="${to}"] img`);
+      if (!img) return;
+      const a = squareXY(from, orientation);
+      const b = squareXY(to, orientation);
+      img.classList.add('moving');
+      img.animate(
+        [{ transform: `translate(${(a.x - b.x) * 100}%, ${(a.y - b.y) * 100}%)` }, { transform: 'none' }],
+        { duration: ANIM_MS, easing: 'ease-out' },
+      ).finished.then(() => img.classList.remove('moving'), () => {});
+    });
+  }
+
+  return { render };
+}
