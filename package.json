@@ -1,0 +1,19 @@
+{
+  "name": "stockfish-game-review",
+  "version": "1.0.0",
+  "description": "Free local Stockfish game review for finished chess.com games. Unofficial.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "devDependencies": {
+    "chess-tcn": "^1.1.1",
+    "chess.js": "^1.4.0",
+    "stockfish": "^19.0.2"
+  },
+  "private": true
+}
