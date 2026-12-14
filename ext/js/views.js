@@ -1,0 +1,117 @@
+// DOM views: move list, move comment, engine lines, summary, eval bar.
+import { CLASSES, describeEval, formatEval, winPercent } from '../lib/classify.js';
+import { numberMoves, pvToSan } from '../lib/game.js';
+import { explain } from '../lib/explain.js';
+
+const SUMMARY_ORDER = ['brilliant', 'great', 'book', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function badgeHtml(cls) {
+  const c = CLASSES[cls];
+  return c ? `<span class="badge" style="background:${c.color}" title="${c.label}">${c.symbol}</span>` : '';
+}
+
+function moveNumberPrefix(fen) {
+  const [, side, , , , num] = fen.split(' ');
+  return side === 'w' ? `${num}.` : `${num}...`;
+}
+
+export function renderMoveList(root, { game, infos, current }) {
+  const rows = [];
+  const firstIsBlack = game.moves[0] && game.moves[0].color === 'b';
+  const cells = firstIsBlack ? [null, ...game.moves.map((m, i) => i)] : game.moves.map((m, i) => i);
+  for (let r = 0; r < cells.length; r += 2) {
+    const num = Number(game.positions[cells[r] ?? 0].split(' ')[5]);
+    const cell = (idx) => {
+      if (idx == null) return '<td></td>';
+      const info = infos[idx];
+      const active = current === idx + 1 ? ' active' : '';
+      return `<td class="mv${active}" data-ply="${idx + 1}">${info ? badgeHtml(info.cls) : ''}${esc(game.moves[idx].san)}</td>`;
+    };
+    rows.push(`<tr><th>${num}.</th>${cell(cells[r])}${cell(cells[r + 1])}</tr>`);
+  }
+  root.innerHTML = `<table>${rows.join('')}</table>`;
+  // Scroll only the move list (scrollIntoView would also scroll the page).
+  const active = root.querySelector('.active');
+  if (!active) return;
+  const margin = 40;
+  const box = root.getBoundingClientRect();
+  const cell = active.getBoundingClientRect();
+  if (cell.top < box.top + margin) root.scrollTop -= box.top + margin - cell.top;
+  else if (cell.bottom > box.bottom - margin) root.scrollTop += cell.bottom - (box.bottom - margin);
+}
+
+export function renderComment(root, { game, results, infos, opening, current }) {
+  if (current === 0) {
+    root.innerHTML = `<p class="muted">Position de départ. Utilise ← → pour parcourir la partie.</p>`;
+    return;
+  }
+  const idx = current - 1;
+  const move = game.moves[idx];
+  const info = infos[idx];
+  const prefix = moveNumberPrefix(game.positions[idx]);
+  if (!info) {
+    root.innerHTML = `<p><b>${prefix} ${esc(move.san)}</b> <span class="muted">— analyse en cours…</span></p>`;
+    return;
+  }
+  const c = CLASSES[info.cls];
+  const after = results[idx + 1];
+  const text = explain({ fen: game.positions[idx], move, info, before: results[idx], after });
+  const evalAfter = after && after.lines[0] ? formatEval(after.lines[0].evaluation) : '';
+  let html = `<div class="comment-head">${badgeHtml(info.cls)}<span><b>${prefix} ${esc(move.san)}</b> <span style="color:${c.color}">${c.phrase}</span></span><span class="comment-eval">${evalAfter}</span></div>`;
+  if (info.cls === 'book' && opening) html += `<p class="muted">${esc(opening.eco)} · ${esc(opening.name)}</p>`;
+  html += text.played.map((t) => `<p>${esc(t)}</p>`).join('');
+  if (text.best) {
+    html += `<div class="best-box">
+      <div class="best-title">${badgeHtml('best')}<span>Meilleur coup : <b class="best-move">${esc(text.bestSan)}</b></span></div>
+      ${text.best.map((t) => `<p>${esc(t)}</p>`).join('')}
+      <p class="muted small">Suite : ${esc(text.bestLine.join(' '))}</p>
+    </div>`;
+  }
+  html += `<p class="muted small">Chances de gain perdues : ${info.loss.toFixed(1)} % · Précision du coup : ${info.accuracy.toFixed(0)} %</p>`;
+  root.innerHTML = html;
+}
+
+export function renderEngineLines(root, { fen, result }) {
+  if (!result) {
+    root.innerHTML = '<p class="muted">Calcul…</p>';
+    return;
+  }
+  if (!result.best) {
+    root.innerHTML = `<p class="muted">Fin de partie (${formatEval(result.lines[0].evaluation)}).</p>`;
+    return;
+  }
+  root.innerHTML = result.lines.map((line, i) => `
+    <div class="line">
+      <div class="line-head"><span class="line-eval">${formatEval(line.evaluation)}</span>
+        <span class="muted">${i === 0 ? 'Meilleure suite' : `Alternative ${i}`} · ${esc(describeEval(line.evaluation))}</span></div>
+      <div class="line-moves">${esc(numberMoves(fen, pvToSan(fen, line.pv, 8)))}</div>
+    </div>`).join('') + `<p class="muted small">Profondeur ${result.lines[0].depth}</p>`;
+}
+
+export function renderEvalBar(root, { evaluation, orientation }) {
+  const fill = root.querySelector('.evalbar-white');
+  const label = root.querySelector('.evalbar-label');
+  const pct = evaluation ? winPercent(evaluation) : 50;
+  root.classList.toggle('flipped', orientation === 'b');
+  fill.style.height = `${pct}%`;
+  label.textContent = evaluation ? formatEval(evaluation).replace(/^[+-]/, '') : '';
+  label.classList.toggle('on-white', pct >= 50);
+}
+
+export function renderSummary(root, { headers, moves, infos, accuracy, opening, progress }) {
+  const side = (color) => {
+    const name = color === 'w' ? headers.White : headers.Black;
+    const elo = color === 'w' ? headers.WhiteElo : headers.BlackElo;
+    return `${esc(name || (color === 'w' ? 'Blancs' : 'Noirs'))}${elo ? ` <span class="muted">(${esc(elo)})</span>` : ''}`;
+  };
+  const count = (color, cls) => infos.filter((i, idx) => i && i.cls === cls && moves[idx].color === color).length;
+  const acc = (v) => (v == null ? '…' : `${v.toFixed(1)}`);
+  const rows = SUMMARY_ORDER.map((cls) => `<tr><td>${count('w', cls)}</td><td>${badgeHtml(cls)} ${CLASSES[cls].label}</td><td>${count('b', cls)}</td></tr>`).join('');
+  root.innerHTML = `
+    <div class="players"><div>♔ ${side('w')}</div><div class="result">${esc(headers.Result || '')}</div><div>♚ ${side('b')}</div></div>
+    ${opening ? `<p class="opening">📖 <b>${esc(opening.eco)}</b> ${esc(opening.name)}</p>` : ''}
+    <table class="acc"><tr><td class="acc-v">${acc(accuracy.w)}</td><td class="muted">Précision</td><td class="acc-v">${acc(accuracy.b)}</td></tr>${rows}</table>
+    ${progress < 1 ? `<div class="progress"><div style="width:${(progress * 100).toFixed(0)}%"></div></div>` : ''}`;
+}
