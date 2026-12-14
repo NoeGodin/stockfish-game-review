@@ -174,7 +174,7 @@ function defendedBy(safety, square) {
 const lineArrows = (from, t) => [{ from, to: t.back.square, color: COLORS.idea }];
 
 /** Builds the context shared by all detectors. */
-function context({ fen, uci, me, before, after, showBest, isRecapture, ply }) {
+function context({ fen, uci, me, before, after, showBest, isRecapture, ply, cls }) {
   const played = safeMove(fen, uci);
   if (!played) return null;
   const { chess, move } = played;
@@ -191,6 +191,7 @@ function context({ fen, uci, me, before, after, showBest, isRecapture, ply }) {
     showBest,
     isRecapture,
     ply,
+    cls,
     bestPv,
     replyPv,
     replyLines: after ? after.lines : [],
@@ -221,6 +222,20 @@ function goodReplies(c) {
       && Math.abs(l.evaluation.cp - top.evaluation.cp) <= CLOSE_CP)))
     .map((l) => safeMove(c.fenAfter, l.pv[0]))
     .filter(Boolean);
+}
+
+/**
+ * Would the same pin also be there had the best move been played? Then the move played did not
+ * cause it (e.g. a pin the opponent could always make).
+ */
+function pinAfterBest(c, reply, pin) {
+  if (!c.bestPv[0] || c.bestPv[0] === c.move.lan) return false;
+  const best = safeMove(c.fen, c.bestPv[0]);
+  if (!best) return false;
+  const answer = safeMove(best.chess.fen(), reply.lan);
+  if (!answer) return false;
+  return findLineTactics(answer.chess.fen(), reply.color)
+    .some((t) => t.kind === 'pin' && t.front.square === pin.front.square && t.back.square === pin.back.square);
 }
 
 /** First engine reply after the move, as { chess, move } (or null). */
@@ -329,7 +344,8 @@ const BAD = {
   allowsPin(c) {
     const found = goodReplies(c).map((reply) => ({
       reply,
-      pin: newTactics(c.fenAfter, reply.chess.fen(), reply.move.color).find((t) => t.kind === 'pin'),
+      pin: newTactics(c.fenAfter, reply.chess.fen(), reply.move.color)
+        .find((t) => t.kind === 'pin' && !pinAfterBest(c, reply.move, t)),
     })).find((x) => x.pin);
     if (!found) return null;
     const { reply, pin } = found;
@@ -349,17 +365,18 @@ const BAD = {
   /** Fallback for a bad move: the opponent's best answer, when it attacks one of the mover's pieces. */
   allowsReply(c) {
     const reply = firstReply(c);
-    if (!reply || (!c.isMe && !c.showBest)) return null;
+    // The opponent's slight inaccuracy: my chances are for my own turn, not for this comment.
+    if (!reply || (!c.isMe && (!c.showBest || c.cls === 'inaccuracy'))) return null;
     const target = Object.entries(pieceSafety(reply.chess.fen()))
       .filter(([, info]) => info.color === c.move.color && info.type !== 'p' && info.inDanger
         && info.attackers.some((a) => a.square === reply.move.to))
       .sort(([, x], [, y]) => VALUES[y.type] - VALUES[x.type])[0];
     if (!target) return null; // a quiet answer says nothing about why the move was bad
-    const [square, info] = target;
+    const [, info] = target;
     const what = `${reply.move.san}, qui attaque ${pieceName(info.type, info.color, c.me, !c.isMe)}`;
     return {
       text: say(c, `Cela permet à votre adversaire de jouer ${what}.`, `Cela vous permet de jouer ${what}.`),
-      arrows: [moveArrow(c, reply.move), { ...moveArrow(c, reply.move), from: reply.move.to, to: square }],
+      arrows: [moveArrow(c, reply.move)],
     };
   },
 
@@ -595,7 +612,7 @@ const DETECTORS = { ...BAD, ...GOOD };
 export function coachComment({
   fen, uci, me, cls, before, after, showBest = true, isRecapture = false, ply = 0,
 }) {
-  const c = context({ fen, uci, me, before, after, showBest, isRecapture, ply });
+  const c = context({ fen, uci, me, before, after, showBest, isRecapture, ply, cls });
   if (!c) return null;
   // Each side's first move only names the opening: no positional remark.
   let order = ply < 2 ? TACTICAL_ORDER : [...TACTICAL_ORDER, ...POSITIONAL_ORDER];

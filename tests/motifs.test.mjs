@@ -76,7 +76,10 @@ test('a bad move without a named motif shows the opponent\'s answer as a threat'
   // 5...Ba5?? lets b4 attack the bishop.
   const ba5 = coachComment({ fen: at(9), uci: 'b4a5', me: 'w', cls: 'blunder', before: cp(-50, ['b4c3']), after: cp(240, ['b2b4']) });
   assert.equal(ba5.text, 'Cela vous permet de jouer b4, qui attaque son fou.');
-  assert.deepEqual(ba5.arrows.map((a) => `${a.from}${a.to}:${a.color}`), ['b2b4:#3d9be9', 'b4a5:#3d9be9']);
+  assert.deepEqual(ba5.arrows.map((a) => `${a.from}${a.to}:${a.color}`), ['b2b4:#3d9be9']);
+  // The opponent's mere inaccuracy does not preview my chances (7...exd5).
+  const exd5 = coachComment({ fen: at(13), uci: 'e6d5', me: 'w', cls: 'inaccuracy', before: cp(-55, ['f6g4']), after: cp(92, ['e4d5']) });
+  assert.equal(exd5, null);
   // Never praises the bad move's own intentions.
   const nc3 = coachComment({ fen: at(6), uci: 'b1c3', me: 'w', cls: 'inaccuracy', before: cp(110), after: cp(50, ['d7d5']) });
   assert.notEqual((nc3 || {}).motif, 'defends');
@@ -154,4 +157,10 @@ test('a threat in an equally good second engine line still counts', () => {
   const c = coachComment({ fen: at(6), uci: 'b1c3', me: 'w', cls: 'inaccuracy', before: cp(110, ['e4e5']), after });
   assert.equal(c.text, 'Cela permet à votre adversaire de clouer votre cavalier, qui défend votre pion.');
   assert.deepEqual(c.arrows.map((a) => `${a.from}${a.to}`), ['f8b4']);
+});
+
+test('a pin the opponent could make anyway is not blamed on the move (14.axb4)', () => {
+  const after = { lines: [{ evaluation: { kind: 'cp', cp: 230 }, pv: ['e8f8'] }, { evaluation: { kind: 'cp', cp: 250 }, pv: ['c8g4'] }] };
+  const c = coachComment({ fen: at(26), uci: 'a3b4', me: 'w', cls: 'inaccuracy', before: cp(281, ['c3e4']), after });
+  assert.notEqual((c || {}).motif, 'allowsPin');
 });
