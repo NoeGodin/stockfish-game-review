@@ -144,9 +144,9 @@ function render() {
   const before = ply > 0 ? results[ply - 1] : null;
   const showBest = $('show-best').checked;
   const coach = coachFor(ply - 1, showBest);
-  // The better-move arrow is only drawn for my own moves (the opponent's stays in the text).
-  const isMine = last && last.color === orientation;
-  const best = isMine && !GOOD_CLASSES.includes(info.cls) && before && before.best ? toArrow(before.best, COLORS.best) : null;
+  // Better move: blue for mine, green for the opponent's (so it never looks like my answer).
+  const bestColor = last && last.color === orientation ? COLORS.best : COLORS.theirBest;
+  const best = info && !GOOD_CLASSES.includes(info.cls) && before && before.best ? toArrow(before.best, bestColor) : null;
   const arrows = boardArrows(coach, best, showBest);
   const now = results[ply];
   board.render({
