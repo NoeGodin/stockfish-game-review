@@ -26,9 +26,10 @@ jobs:
         run: |
           mkdir _site
           cp -R ext/analysis.html ext/analysis.css ext/js ext/lib ext/vendor ext/data ext/assets _site/
-          # Cache-bust JS modules so a deploy never mixes old and new files (Pages caches 10 min).
+          # Cache-bust JS modules and the stylesheet so a deploy never mixes old and new files (Pages caches 10 min).
           v="${GITHUB_SHA::8}"
           sed -i "s#src=\"js/main.js\"#src=\"js/main.js?v=$v\"#" _site/analysis.html
+          sed -i "s#href=\"analysis.css\"#href=\"analysis.css?v=$v\"#" _site/analysis.html
           sed -i -E "s#(from '[^']+\.js)'#\1?v=$v'#g" _site/js/*.js _site/lib/*.js
           cp _site/analysis.html _site/index.html
       - uses: actions/configure-pages@v5
