@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 
 function badgeHtml(cls) {
   const c = CLASSES[cls];
-  return c ? `<span class="badge" style="background:${c.color}" title="${c.label}">${c.symbol}</span>` : '';
+  return c ? `<span class="badge" style="background:${c.color}" title="${c.label}">${c.icon}</span>` : '';
 }
 
 function moveNumberPrefix(fen) {
@@ -68,7 +68,7 @@ export function renderComment(root, { game, results, infos, opening, current, sh
     html += '<div class="hidden-best">Meilleur coup caché — cherche-le, puis appuie sur <kbd>M</kbd>.</div>';
   } else if (text.best) {
     html += `<div class="best-box">
-      <div class="best-title">${badgeHtml('best')}<span>Il fallait jouer <b class="best-move">${esc(text.best.san)}</b></span></div>
+      <div class="best-title">${badgeHtml('best')}<span>${['excellent', 'good'].includes(info.cls) ? 'Un peu plus précis :' : 'Il fallait jouer'} <b class="best-move">${esc(text.best.san)}</b></span></div>
       <p class="best-why">${esc(text.best.why)}</p>
       <details><summary>Ce que fait ${esc(text.best.san)}</summary>${list(text.best.details)}
         <p class="muted small">Suite possible : ${esc(numberMoves(game.positions[idx], text.best.line))}</p></details>

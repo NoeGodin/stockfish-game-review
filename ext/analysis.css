@@ -158,8 +158,17 @@ details summary:hover { color: var(--text); }
   .legend { display: none !important; }
   .loader.overlay { inset: 0; }
   main { height: auto; flex-direction: column; align-items: center; }
-  .sidebar { height: 80vh; }
+  /* The page scrolls on mobile: panels take their natural height, no nested scrolling. */
+  .sidebar { height: auto; overflow: visible; }
+  .tab-panel { flex: none; height: auto; min-height: 0; overflow: visible; }
+  #lines { height: auto; }
+  .line { height: auto; align-items: flex-start; }
+  .line-moves { white-space: normal; }
+  .moves { height: 220px; }
   /* Navigation always within thumb reach. */
   .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
   main { padding-bottom: 70px; }
 }
+
+.badge svg { width: 13px; height: 13px; }
+.sq-badge svg { width: 62%; height: 62%; }
