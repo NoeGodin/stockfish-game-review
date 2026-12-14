@@ -59,17 +59,24 @@ export function renderComment(root, { game, results, infos, opening, current, sh
   const after = results[idx + 1];
   const text = explain({ fen: game.positions[idx], move, info, before: results[idx], after });
   const evalAfter = after && after.lines[0] ? formatEval(after.lines[0].evaluation) : '';
+  const list = (items) => `<ul class="explain-list">${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
   let html = `<div class="comment-head">${badgeHtml(info.cls)}<span><b>${prefix} ${esc(move.san)}</b> <span style="color:${c.color}">${c.phrase}</span></span><span class="comment-eval">${evalAfter}</span></div>`;
-  if (info.cls === 'book' && opening) html += `<p class="muted">${esc(opening.eco)} · ${esc(opening.name)}</p>`;
-  html += `<ul class="explain-list">${text.played.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  if (info.cls === 'book' && opening) html += `<p class="opening-line">📖 ${esc(opening.eco)} · ${esc(opening.name)}</p>`;
+
+  // Most important first: the better move, then why, then what the move does.
   if (text.best && !showBest) {
-    html += '<div class="hidden-best">Meilleur coup caché — cherche-le, puis appuie sur <kbd>M</kbd> pour vérifier.</div>';
+    html += '<div class="hidden-best">Meilleur coup caché — cherche-le, puis appuie sur <kbd>M</kbd>.</div>';
   } else if (text.best) {
     html += `<div class="best-box">
-      <div class="best-title">${badgeHtml('best')}<span>Il fallait jouer <b class="best-move">${esc(text.bestSan)}</b></span></div>
-      <ul class="explain-list">${text.best.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-      <p class="muted small">Suite possible : ${esc(numberMoves(game.positions[idx], text.bestLine))}</p>
+      <div class="best-title">${badgeHtml('best')}<span>Il fallait jouer <b class="best-move">${esc(text.best.san)}</b></span></div>
+      <p class="best-why">${esc(text.best.why)}</p>
+      <details><summary>Ce que fait ${esc(text.best.san)}</summary>${list(text.best.details)}
+        <p class="muted small">Suite possible : ${esc(numberMoves(game.positions[idx], text.best.line))}</p></details>
     </div>`;
+  }
+  if (text.verdict.length) html += `<div class="verdict">${list(text.verdict)}</div>`;
+  if (text.details.length) {
+    html += `<details class="move-details"${text.best ? '' : ' open'}><summary>Ce que fait ${esc(move.san)}</summary>${list(text.details)}</details>`;
   }
   html += `<p class="muted small">Chances de gain perdues : ${info.loss.toFixed(1)} % · Précision du coup : ${info.accuracy.toFixed(0)} %</p>`;
   root.innerHTML = html;
@@ -89,10 +96,9 @@ export function renderEngineLines(root, { fen, result, hidden = false }) {
     return;
   }
   root.innerHTML = result.lines.map((line, i) => `
-    <div class="line">
-      <div class="line-head"><span class="line-eval">${formatEval(line.evaluation)}</span>
-        <span class="muted">${i === 0 ? 'Meilleure suite' : `Alternative ${i}`} · ${esc(describeEval(line.evaluation))} · prof. ${line.depth}</span></div>
-      <div class="line-moves">${esc(numberMoves(fen, pvToSan(fen, line.pv, 8)))}</div>
+    <div class="line" title="${i === 0 ? 'Meilleure suite' : 'Alternative'} · ${esc(describeEval(line.evaluation))} · profondeur ${line.depth}">
+      <span class="line-eval">${formatEval(line.evaluation)}</span>
+      <span class="line-moves">${esc(numberMoves(fen, pvToSan(fen, line.pv, 8)))}</span>
     </div>`).join('');
 }
 
