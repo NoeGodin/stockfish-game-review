@@ -115,3 +115,43 @@ export function renderSummary(root, { headers, moves, infos, accuracy, opening, 
     <table class="acc"><tr><td class="acc-v">${acc(accuracy.w)}</td><td class="muted">Précision</td><td class="acc-v">${acc(accuracy.b)}</td></tr>${rows}</table>
     ${progress < 1 ? `<div class="progress"><div style="width:${(progress * 100).toFixed(0)}%"></div></div>` : ''}`;
 }
+
+const START_COUNTS = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const CAPTURE_ORDER = ['p', 'n', 'b', 'r', 'q'];
+
+/** Pieces of each color missing from the board (i.e. captured by the other side) and material balance. */
+export function capturedPieces(fen) {
+  const counts = { w: {}, b: {} };
+  for (const ch of fen.split(' ')[0]) {
+    const p = ch.toLowerCase();
+    if (!PIECE_VALUES[p]) continue;
+    const c = ch === p ? 'b' : 'w';
+    counts[c][p] = (counts[c][p] || 0) + 1;
+  }
+  const missing = (color) => CAPTURE_ORDER.flatMap((p) => Array(Math.max(0, START_COUNTS[p] - (counts[color][p] || 0))).fill(p));
+  const value = (color) => CAPTURE_ORDER.reduce((sum, p) => sum + (counts[color][p] || 0) * PIECE_VALUES[p], 0);
+  return { byWhite: missing('b'), byBlack: missing('w'), diff: value('w') - value('b') };
+}
+
+function playerHtml(color, headers, captured, advantage) {
+  const name = color === 'w' ? headers.White : headers.Black;
+  const elo = color === 'w' ? headers.WhiteElo : headers.BlackElo;
+  const victimColor = color === 'w' ? 'b' : 'w';
+  const icons = captured.map((p, i) => `<img src="assets/pieces/${victimColor}${p.toUpperCase()}.svg" alt="" class="${i > 0 && captured[i - 1] === p ? 'same' : ''}">`).join('');
+  return `<span class="player-dot ${color}"></span>
+    <span class="player-name">${esc(name || (color === 'w' ? 'Blancs' : 'Noirs'))}</span>
+    ${elo ? `<span class="muted">(${esc(elo)})</span>` : ''}
+    <span class="captured">${icons}</span>
+    ${advantage > 0 ? `<span class="material-adv">+${advantage}</span>` : ''}`;
+}
+
+export function renderPlayers(top, bottom, { fen, headers, orientation }) {
+  const { byWhite, byBlack, diff } = capturedPieces(fen);
+  const html = {
+    w: playerHtml('w', headers, byWhite, diff),
+    b: playerHtml('b', headers, byBlack, -diff),
+  };
+  bottom.innerHTML = html[orientation];
+  top.innerHTML = html[orientation === 'w' ? 'b' : 'w'];
+}

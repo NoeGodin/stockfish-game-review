@@ -8,7 +8,7 @@ import { createBoard } from './board.js';
 import { createGraph } from './graph.js';
 import { loadFromInput, loadFromParams } from './loader.js';
 import {
-  renderComment, renderEngineLines, renderEvalBar, renderMoveList, renderSummary,
+  renderComment, renderEngineLines, renderEvalBar, renderMoveList, renderPlayers, renderSummary,
 } from './views.js';
 
 const ENGINE_URL = 'vendor/stockfish/stockfish-19-lite-single.js';
@@ -75,6 +75,7 @@ function render() {
     fen, orientation, lastMove: last, arrows, badge: info && last ? { square: last.to, cls: info.cls } : null,
   });
   renderEvalBar($('evalbar'), { evaluation: evalOf(now), orientation });
+  renderPlayers($('player-top'), $('player-bottom'), { fen, headers: game.headers, orientation });
   graph.render({ evals: game.positions.map((_, i) => evalOf(results[i])), infos, current: ply });
   renderMoveList($('moves'), { game, infos, current: ply });
   renderComment($('comment'), { game, results, infos, opening: state.openingAt[ply], current: ply });
