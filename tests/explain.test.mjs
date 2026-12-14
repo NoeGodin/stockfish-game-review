@@ -1,26 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explain, material, materialDelta, moveFeatures } from '../ext/lib/explain.js';
+import { describeMove, explain, material, materialDelta } from '../ext/lib/explain.js';
 import { parsePgn } from '../ext/lib/game.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const cp = (v) => ({ kind: 'cp', cp: v });
+const text = (d) => d.sentences.join(' ');
 
 test('material balance', () => {
   assert.equal(material(START, 'w'), 0);
   assert.equal(material('4k3/8/8/8/8/8/8/3QK3 w - - 0 1', 'b'), -9);
 });
 
-test('moveFeatures: development, center, capture, check, castle', () => {
-  assert.match(moveFeatures(START, 'g1f3').features.join(), /développe le cavalier/);
-  assert.match(moveFeatures(START, 'e2e4').features.join(), /centre/);
+test('describeMove: development and center', () => {
+  assert.match(text(describeMove(START, 'g1f3')), /va de g1 à f3.*développement/);
+  assert.match(text(describeMove(START, 'e2e4')), /centre/);
+  assert.equal(describeMove(START, 'e2e5'), null);
+});
+
+test('describeMove: capture, fork and hanging piece', () => {
   const g = parsePgn('1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7');
-  const before = g.positions[10];
-  assert.match(moveFeatures(before, 'g5f7').features.join(), /prend le pion en f7.*fourchette : attaque la dame et la tour/);
+  const d = text(describeMove(g.positions[10], 'g5f7'));
+  assert.match(d, /prend le pion en f7/);
+  assert.match(d, /attaque la dame en d8, la tour en h8/);
+  assert.match(d, /fourchette/);
+  assert.match(d, /peut être pris par le roi en e8, et personne ne le protège/);
+});
+
+test('describeMove: castle, check, mate, feminine pieces', () => {
   const castle = parsePgn('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5');
-  assert.match(moveFeatures(castle.positions[6], 'e1g1').features.join(), /petit roque/);
+  assert.match(text(describeMove(castle.positions[6], 'e1g1')), /roquent côté roi/);
   const scholar = parsePgn('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6');
-  assert.match(moveFeatures(scholar.positions[6], 'h5f7').features.join(), /échec et mat/);
+  assert.match(text(describeMove(scholar.positions[6], 'h5f7')), /échec et mat/);
+  const q = parsePgn('1. e4 e5 2. Qh5 Nc6');
+  assert.match(text(describeMove(q.positions[4], 'h5e5')), /Elle met le roi adverse en échec.*elle peut être prise par le cavalier en c6/);
+});
+
+test('describeMove: mentions protecting an attacked piece', () => {
+  const g = parsePgn('1. e4 e5 2. Nf3');
+  assert.match(text(describeMove(g.positions[3], 'b8c6')), /protège le pion en e5, qui était attaqué/);
 });
 
 test('materialDelta along a line', () => {
@@ -29,40 +47,45 @@ test('materialDelta along a line', () => {
   assert.equal(materialDelta(g.positions[2], ['e4d5', 'd8d5'], 'w'), 0);
 });
 
-test('explain: blunder hanging the queen points to the loss and the best move', () => {
+test('explain: blunder hanging the queen', () => {
   const g = parsePgn('1. e4 e5 2. Qh5 Nc6');
-  const fen = g.positions[4];
   const res = explain({
-    fen,
+    fen: g.positions[4],
     move: { uci: 'h5e5', color: 'w' },
     info: { cls: 'blunder' },
     before: { lines: [{ evaluation: cp(0), pv: ['f1c4', 'g7g6'] }] },
     after: { lines: [{ evaluation: cp(-900), pv: ['c6e5'] }] },
   });
-  assert.match(res.played.join(' '), /Après Nxe5 qui prend la dame en e5, les Blancs perdent 8 points/);
+  assert.match(res.played.join(' '), /meilleure réponse adverse est Nxe5, qui prend la dame en e5/);
+  assert.match(res.played.join(' '), /les Blancs perdent 8 points/);
   assert.equal(res.bestSan, 'Bc4');
-  assert.match(res.best.join(' '), /Bc4/);
+  assert.match(res.best.join(' '), /Pourquoi c’est mieux/);
 });
 
-test('explain: engine move and mate threats', () => {
+test('explain: engine move, missed mate', () => {
   const g = parsePgn('1. f3 e5 2. g4');
+  const mateIn1 = { lines: [{ evaluation: { kind: 'mate', moves: 1, side: 'b' }, pv: ['d8h4'] }] };
   const res = explain({
-    fen: g.positions[3],
-    move: { uci: 'd8h4', color: 'b' },
-    info: { cls: 'best' },
-    before: { lines: [{ evaluation: { kind: 'mate', moves: 1, side: 'b' }, pv: ['d8h4'] }] },
-    after: { lines: [{ evaluation: { kind: 'mate', moves: 0, side: 'b' }, pv: [] }] },
+    fen: g.positions[3], move: { uci: 'd8h4', color: 'b' }, info: { cls: 'best' },
+    before: mateIn1, after: { lines: [{ evaluation: { kind: 'mate', moves: 0, side: 'b' }, pv: [] }] },
   });
   assert.equal(res.best, null);
-  assert.match(res.played.join(' '), /échec et mat.*coup choisi par le moteur/);
-
+  assert.match(res.played.join(' '), /échec et mat.*exactement ce que Stockfish/);
   const missed = explain({
-    fen: g.positions[3],
-    move: { uci: 'b8c6', color: 'b' },
-    info: { cls: 'blunder' },
-    before: { lines: [{ evaluation: { kind: 'mate', moves: 1, side: 'b' }, pv: ['d8h4'] }] },
-    after: { lines: [{ evaluation: cp(-50), pv: ['e2e4'] }] },
+    fen: g.positions[3], move: { uci: 'b8c6', color: 'b' }, info: { cls: 'blunder' },
+    before: mateIn1, after: { lines: [{ evaluation: cp(-50), pv: ['e2e4'] }] },
   });
-  assert.match(missed.played.join(' '), /Rate un mat en 1/);
-  assert.match(missed.best.join(' '), /Force le mat en 1/);
+  assert.match(missed.played.join(' '), /il y avait un mat en 1/);
+  assert.match(missed.best.join(' '), /force le mat en 1/);
+});
+
+test('explain: positional inaccuracy explains the eval in pawns', () => {
+  const p = parsePgn('1. d4 e6 2. e4 Nc6 3. Nf3 Nf6 4. Nc3 Bb4 5. a3 Ba5 6. b4 Bb6');
+  const res = explain({
+    fen: p.positions[12], move: { uci: 'c1g5', color: 'w' }, info: { cls: 'inaccuracy' },
+    before: { lines: [{ evaluation: cp(190), pv: ['d4d5', 'e6d5'] }] },
+    after: { lines: [{ evaluation: cp(80), pv: ['h7h6', 'g5h4'] }] },
+  });
+  assert.match(res.played.join(' '), /environ 2 pions d'avance.*petit avantage/);
+  assert.match(res.best.join(' '), /attaque le cavalier en c6/);
 });

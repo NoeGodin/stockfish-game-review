@@ -44,6 +44,6 @@ test('explain: brilliant move mentions the sacrifice', () => {
     before: { lines: [{ evaluation: cp(150), pv: ['d3h7', 'g8h7'] }] },
     after: { lines: [{ evaluation: cp(150), pv: ['g8h7'] }] },
   });
-  assert.match(res.played.join(' '), /Sacrifice le fou en h7/);
+  assert.match(res.played.join(' '), /sacrifice : l’adversaire peut prendre le fou en h7/);
   assert.equal(res.best, null);
 });
