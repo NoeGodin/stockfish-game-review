@@ -39,10 +39,12 @@
 
   <main id="app" hidden>
     <div class="left">
+      <div id="player-top" class="player-row"></div>
       <div class="board-wrap">
         <div id="evalbar" class="evalbar"><div class="evalbar-white"></div><span class="evalbar-label"></span></div>
         <div id="board"></div>
       </div>
+      <div id="player-bottom" class="player-row"></div>
       <div class="controls">
         <button id="first" title="Début (↑)">⏮</button>
         <button id="prev" title="Précédent (←)">◀</button>
@@ -61,7 +63,7 @@
         <div id="comment" class="tab-panel" role="tabpanel"></div>
         <div id="summary" class="tab-panel" role="tabpanel" hidden></div>
       </div>
-      <div class="card">
+      <div class="card engine-card">
         <h3>Ce que jouerait Stockfish ici</h3>
         <p class="muted small help">Suites conseillées depuis la position affichée. Le chiffre = avantage en pions (+ Blancs, − Noirs ; M3 = mat en 3).</p>
         <div id="lines"></div>

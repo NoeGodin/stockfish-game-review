@@ -27,7 +27,7 @@ main { display: flex; gap: 20px; padding: 16px 20px; align-items: flex-start; fl
 .card { background: var(--panel); border-radius: 8px; padding: 10px 12px; }
 
 .board-wrap { display: flex; gap: 8px; }
-.board { position: relative; width: min(72vh, 640px, calc(100vw - 80px)); aspect-ratio: 1; }
+.board { position: relative; width: min(calc(100vh - 310px), 640px, calc(100vw - 80px)); min-width: 280px; aspect-ratio: 1; }
 .board-grid { display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); width: 100%; height: 100%; border-radius: 4px; overflow: hidden; }
 .sq { position: relative; display: flex; align-items: center; justify-content: center; }
 .sq.light { background: var(--light); }
@@ -43,7 +43,7 @@ main { display: flex; gap: 20px; padding: 16px 20px; align-items: flex-start; fl
 .sq-badge { position: absolute; top: -8%; right: -8%; z-index: 2; width: 42%; height: 42%; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: clamp(9px, 1.6vh, 15px); box-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .board-arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
-.evalbar { position: relative; width: 26px; background: #403d39; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column-reverse; }
+.evalbar { position: relative; width: 26px; border: 1px solid #555; background: #403d39; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column-reverse; }
 .evalbar.flipped { flex-direction: column; }
 .evalbar-white { background: #f0f0f0; transition: height .3s; }
 .evalbar-label { position: absolute; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 700; top: 4px; color: #f0f0f0; }
@@ -73,10 +73,12 @@ main { display: flex; gap: 20px; padding: 16px 20px; align-items: flex-start; fl
 .progress div { height: 100%; background: var(--accent); transition: width .3s; }
 
 .tabs-card { flex: none; padding-top: 0; }
+.engine-card { flex: none; }
+#lines { height: 132px; overflow: hidden; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid #4b4844; margin: 0 -12px 10px; padding: 0 8px; }
 .tabs button { background: none; border: none; border-bottom: 3px solid transparent; border-radius: 0; padding: 9px 12px; color: var(--muted); font-weight: 600; }
 .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
-.tab-panel { min-height: 190px; max-height: 52vh; overflow-y: auto; }
+.tab-panel { height: clamp(200px, 32vh, 360px); overflow-y: auto; }
 .comment-head { display: flex; align-items: center; gap: 6px; font-size: 15px; margin: 0 0 6px; }
 .comment-eval { margin-left: auto; font-weight: 700; background: var(--panel2); padding: 1px 8px; border-radius: 4px; font-size: 13px; }
 .best-box { margin-top: 8px; padding: 8px 10px; background: rgba(129, 182, 76, .12); border-left: 3px solid var(--accent); border-radius: 4px; }
@@ -98,3 +100,14 @@ main { display: flex; gap: 20px; padding: 16px 20px; align-items: flex-start; fl
 .moves td { padding: 3px 6px; cursor: pointer; border-radius: 4px; width: 45%; }
 .moves td:hover { background: var(--panel2); }
 .moves td.active { background: #4b4844; font-weight: 700; }
+
+.player-row { display: flex; align-items: center; gap: 6px; height: 30px; margin: 4px 0; padding-left: 34px; font-size: 14px; }
+.player-name { font-weight: 600; }
+.player-dot { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #777; }
+.player-dot.w { background: #f0f0f0; }
+.player-dot.b { background: #222; }
+.captured { display: flex; align-items: center; margin-left: 6px; }
+.captured img { width: 20px; height: 20px; }
+.captured img.same { margin-left: -12px; }
+.captured img + img:not(.same) { margin-left: 2px; }
+.material-adv { color: var(--muted); font-weight: 600; font-size: 13px; }
