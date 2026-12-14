@@ -4,7 +4,11 @@ Extension Chrome : bilan gratuit de tes parties chess.com terminées, calculé p
 
 > Projet non officiel, sans lien avec Chess.com.
 
-## Installer
+## Version web (mobile)
+
+https://noegodin.github.io/stockfish-game-review/ — colle le PGN de ta partie (sur chess.com : Partager → PGN → Copier).
+
+## Installer l'extension
 
 1. Télécharge le projet : bouton vert **Code** → **Download ZIP**, puis dézippe-le (ou `git clone`).
 2. Ouvre `chrome://extensions` dans Chrome.
