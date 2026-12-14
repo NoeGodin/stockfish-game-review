@@ -114,7 +114,7 @@ export function createBoard(container) {
           const b = document.createElement('span');
           b.className = 'sq-badge';
           b.style.background = CLASSES[badge.cls].color;
-          b.textContent = CLASSES[badge.cls].symbol;
+          b.innerHTML = CLASSES[badge.cls].icon; // trusted constant markup
           b.title = CLASSES[badge.cls].label;
           cell.append(b);
         }

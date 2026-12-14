@@ -1,17 +1,27 @@
 // Move classification and accuracy, based on win-percentage loss (lichess model).
 
-// Labels follow chess.com's French review (Great = "Excellent", Excellent = "Très bien").
+// Labels and colours follow chess.com's French review (Great = "Excellent", Excellent = "Très bien").
+// Icons are flat white glyphs (inline SVG or text), never emoji.
+const svg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const ICONS = {
+  star: svg('<path fill="#fff" d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/>'),
+  thumb: svg('<path fill="#fff" d="M2 10h4v11H2zM8 21h9.5c.9 0 1.6-.6 1.8-1.4l1.6-6.8c.3-1.2-.7-2.3-1.9-2.3H14l.8-4.1c.2-1-.4-2-1.4-2.3L12.6 4 8 9.6z"/>'),
+  check: svg('<path fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  book: svg('<path fill="#fff" d="M3 5.5C5.8 4.6 8.6 4.8 11 6.3V20c-2.4-1.4-5.2-1.6-8-.8zM13 6.3c2.4-1.5 5.2-1.7 8-.8v13.7c-2.8-.8-5.6-.6-8 .8z"/>'),
+  cross: svg('<path fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+};
+
 export const CLASSES = {
-  brilliant: { label: 'Brillant', phrase: 'est un coup brillant', symbol: '!!', color: '#1baca6' },
-  great: { label: 'Excellent', phrase: 'est un excellent coup', symbol: '!', color: '#5c8bb0' },
-  book: { label: 'Théorique', phrase: 'est un coup théorique', symbol: '📖', color: '#a88865' },
-  best: { label: 'Meilleur', phrase: 'est le meilleur coup', symbol: '★', color: '#81b64c' },
-  excellent: { label: 'Très bien', phrase: 'est très bien', symbol: '👍', color: '#96bc4b' },
-  good: { label: 'Bon', phrase: 'est un bon coup', symbol: '✓', color: '#95b776' },
-  inaccuracy: { label: 'Imprécision', phrase: 'est une imprécision', symbol: '?!', color: '#f7c631' },
-  mistake: { label: 'Erreur', phrase: 'est une erreur', symbol: '?', color: '#ffa459' },
-  miss: { label: 'Manqué', phrase: 'est une occasion manquée', symbol: '✗', color: '#ff7769' },
-  blunder: { label: 'Gaffe', phrase: 'est une gaffe', symbol: '??', color: '#fa412d' },
+  brilliant: { label: 'Brillant', phrase: 'est un coup brillant', icon: '!!', color: '#1baca6' },
+  great: { label: 'Excellent', phrase: 'est un excellent coup', icon: '!', color: '#5c8bb0' },
+  book: { label: 'Théorique', phrase: 'est un coup théorique', icon: ICONS.book, color: '#a88865' },
+  best: { label: 'Meilleur', phrase: 'est le meilleur coup', icon: ICONS.star, color: '#81b64c' },
+  excellent: { label: 'Très bien', phrase: 'est très bien', icon: ICONS.thumb, color: '#81b64c' },
+  good: { label: 'Bon', phrase: 'est un bon coup', icon: ICONS.check, color: '#95b776' },
+  inaccuracy: { label: 'Imprécision', phrase: 'est une imprécision', icon: '?!', color: '#f7c045' },
+  mistake: { label: 'Erreur', phrase: 'est une erreur', icon: '?', color: '#ffa459' },
+  miss: { label: 'Manqué', phrase: 'est une occasion manquée', icon: ICONS.cross, color: '#ff7769' },
+  blunder: { label: 'Gaffe', phrase: 'est une gaffe', icon: '??', color: '#fa412d' },
 };
 
 const LOSS_THRESHOLDS = [
