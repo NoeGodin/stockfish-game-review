@@ -24,9 +24,18 @@
     throw new Error('Partie introuvable.');
   }
 
+  // After the extension is reloaded or updated, scripts already injected in open tabs lose
+  // their link to it ("Extension context invalidated") until the page is reloaded.
+  const isContextAlive = () => Boolean(chrome.runtime && chrome.runtime.id);
+  const RELOAD_HINT = 'L’extension a été mise à jour : recharge la page (F5) puis reclique sur Bilan.';
+
   async function onClick() {
     const m = location.href.match(GAME_URL_RE);
     if (!m) return;
+    if (!isContextAlive()) {
+      toast(RELOAD_HINT);
+      return;
+    }
     button.disabled = true;
     try {
       const json = await fetchGame(m[1] || m[2], m[3]);
@@ -37,7 +46,7 @@
       const res = await chrome.runtime.sendMessage({ type: 'open-analysis', game: json });
       if (!res || !res.ok) throw new Error((res && res.error) || 'ouverture impossible');
     } catch (err) {
-      toast(`Bilan : ${err.message}`);
+      toast(/context invalidated/i.test(err.message) ? RELOAD_HINT : `Bilan : ${err.message}`);
     } finally {
       button.disabled = false;
     }
