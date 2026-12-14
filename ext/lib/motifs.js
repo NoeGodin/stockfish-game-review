@@ -236,6 +236,21 @@ function slidingReach(chess, square, type) {
   return out;
 }
 
+/**
+ * An attacked piece needs another defender when it has fewer defenders than attackers, or as many
+ * but none of them is the king (a king guarding a pawn against one attacker is enough).
+ */
+const needsHelp = (info) => info.defenders.length < info.attackers.length
+  || (info.defenders.length === info.attackers.length && !info.defenders.some((d) => d.type === 'k'));
+
+/** Would the bishop on `from`, moved to `to`, pin an enemy piece? */
+function pinsFrom(fen, from, to) {
+  const chess = new Chess(fen);
+  const bishop = chess.remove(from);
+  chess.put(bishop, to);
+  return findLineTactics(chess.fen(), bishop.color).some((t) => t.from === to && t.kind === 'pin');
+}
+
 // --- Detectors: each returns { text, arrows?, squares? } or null. -------------------------
 
 const BAD = {
@@ -302,7 +317,6 @@ const BAD = {
     const front = pieceName(pin.front.type, pin.front.color, c.me);
     const guarded = defendedBy(pieceSafety(reply.chess.fen()), pin.front.square);
     const arrows = [moveArrow(c, reply.move)];
-    if (guarded) arrows.push({ from: pin.front.square, to: guarded.square, color: COLORS.idea });
     const what = guarded
       ? `${front}, qui défend ${pieceName(guarded.type, guarded.color, c.me)}`
       : `${front} contre ${pieceName(pin.back.type, pin.back.color, c.me)}`;
@@ -322,7 +336,7 @@ const BAD = {
     const victim = pieceName(best.move.captured, opp(c.move.color), c.me);
     return {
       text: say(c, `Vous pouviez prendre ${victim} en ${best.move.to}.`, `Votre adversaire pouvait prendre ${victim} en ${best.move.to}.`),
-      arrows: [{ from: best.move.from, to: best.move.to, color: COLORS.best, spoiler: c.isMe }],
+      arrows: c.isMe ? [{ from: best.move.from, to: best.move.to, color: COLORS.best, spoiler: true }] : [],
     };
   },
 };
@@ -418,7 +432,11 @@ const GOOD = {
     const tail = guarded ? `, qui peut de nouveau défendre ${pieceName(guarded.type, guarded.color, c.me, true)}` : '';
     return {
       text: say(c, `Ce coup libère ${name} cloué${tail}.`, `Votre adversaire libère ${name} cloué${tail}.`),
-      arrows: guarded ? [{ from: freed.front.square, to: guarded.square, color: COLORS.idea }] : [],
+      arrows: guarded ? [{
+        from: guarded.attackers[0].square,
+        to: guarded.square,
+        color: guarded.color === c.me ? COLORS.danger : COLORS.idea,
+      }] : [],
     };
   },
 
@@ -474,12 +492,14 @@ const GOOD = {
     };
   },
 
-  /** The moved piece now guards an attacked piece or pawn it did not guard before. */
+  /** The moved piece now outnumbers the attackers of a piece or pawn that needed help. */
   protects(c) {
     const guarded = Object.entries(c.safetyAfter)
       .filter(([sq, info]) => sq !== c.move.to && info.color === c.move.color && info.type !== 'k'
         && info.attackers.length > 0 && info.defenders.some((d) => d.square === c.move.to)
-        && !(c.safetyBefore[sq] && c.safetyBefore[sq].defenders.some((d) => d.square === c.move.from)))
+        && info.defenders.length > info.attackers.length
+        && c.safetyBefore[sq] && needsHelp(c.safetyBefore[sq])
+        && !c.safetyBefore[sq].defenders.some((d) => d.square === c.move.from))
       .sort(([, x], [, y]) => VALUES[y.type] - VALUES[x.type])[0];
     if (!guarded) return null;
     const [sq, info] = guarded;
@@ -490,18 +510,22 @@ const GOOD = {
     };
   },
 
-  /** A pawn move that opens a diagonal for a bishop. */
+  /**
+   * A pawn move that opens a diagonal for a bishop. The arrow points to a square where the bishop
+   * would pin something, else to the square the pawn left.
+   */
   opensLine(c) {
     if (c.move.piece !== 'p') return null;
     const before = new Chess(c.fen);
     for (const row of c.chess.board()) {
       for (const p of row) {
         if (!p || p.color !== c.move.color || p.type !== 'b') continue;
-        const was = new Set(slidingReach(before, p.square, 'b'));
+        const was = new Set(slidingReach(before, p.square, 'b').filter((sq) => !before.get(sq)));
         const gained = slidingReach(c.chess, p.square, 'b').filter((sq) => !was.has(sq) && !c.chess.get(sq));
         if (gained.length < 2) continue;
         const safe = gained.filter((sq) => c.chess.attackers(sq, opp(c.move.color)).length === 0);
-        const target = safe[safe.length - 1] || gained[0];
+        const target = safe.find((sq) => pinsFrom(c.fenAfter, p.square, sq))
+          || (gained.includes(c.move.from) ? c.move.from : gained[0]);
         return {
           text: say(c, 'Ce coup libère le passage pour votre fou.', 'Votre adversaire libère le passage pour son fou.'),
           arrows: [{ from: p.square, to: target, color: COLORS.idea }],
@@ -549,7 +573,8 @@ export function coachComment({
 }) {
   const c = context({ fen, uci, me, before, after, showBest, isRecapture, ply });
   if (!c) return null;
-  let order = [...TACTICAL_ORDER, ...POSITIONAL_ORDER];
+  // Each side's first move only names the opening: no positional remark.
+  let order = ply < 2 ? TACTICAL_ORDER : [...TACTICAL_ORDER, ...POSITIONAL_ORDER];
   if (cls === 'inaccuracy') order = [...BAD_ORDER, ...order];
   else if (BAD_CLASSES.includes(cls)) order = [...BAD_ORDER, ...TACTICAL_ORDER];
   for (const name of order) {
