@@ -25,7 +25,7 @@ DIRS.q = [...DIRS.b, ...DIRS.r];
 const LINE_PLIES = 10;
 const OPENING_PLIES = 24; // "controls the centre" is only said in the opening
 const CLOSE_CP = 30; // a second engine line this close to the first is just as good
-const CP_PER_POINT = 60; // a claimed material loss must show in the eval: >= 60 cp per point
+const CP_PER_POINT = 50; // a claimed material loss must show in the eval: >= 50 cp per point
 const MATERIAL = { 1: 'un pion', 2: 'deux pions', 3: 'une pièce', 5: 'une tour', 9: 'la dame' };
 
 const toMove = (uci) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
@@ -86,8 +86,8 @@ const canRecapture = (fen, square) => new Chess(fen).moves({ verbose: true }).so
  * Material change for `color` along a line. A line cut in the middle of an exchange (its last
  * capture can be taken back) is read before that capture.
  */
-function delta(fen, line, color) {
-  const { fens, moves } = playLine(fen, line);
+export function delta(fen, line, color, max = LINE_PLIES) {
+  const { fens, moves } = playLine(fen, line, max);
   let at = moves.length;
   while (at > 0 && moves[at - 1].captured && canRecapture(fens[at], moves[at - 1].to)) at -= 1;
   return material(fens[at], color) - material(fen, color);
@@ -270,11 +270,15 @@ function slidingReach(chess, square, type) {
 }
 
 /**
- * An attacked piece needs another defender when it has fewer defenders than attackers, or as many
- * but none of them is the king (a king guarding a pawn against one attacker is enough).
+ * An attacked piece needs another defender when it is in danger, has fewer defenders than attackers,
+ * or as many but none of them is the king (a king guarding a pawn against one attacker is enough)
+ * unless every attacker is worth more than it and than its cheapest defender (a pawn guarded by
+ * a pawn against a rook is safe).
  */
-const needsHelp = (info) => info.defenders.length < info.attackers.length
-  || (info.defenders.length === info.attackers.length && !info.defenders.some((d) => d.type === 'k'));
+const cheapest = (pieces) => Math.min(...pieces.map((p) => VALUES[p.type]));
+const needsHelp = (info) => info.inDanger || info.defenders.length < info.attackers.length
+  || (info.defenders.length === info.attackers.length && !info.defenders.some((d) => d.type === 'k')
+    && (cheapest(info.attackers) <= VALUES[info.type] || cheapest(info.defenders) >= cheapest(info.attackers)));
 
 /** Would the bishop on `from`, moved to `to`, pin an enemy piece? */
 function pinsFrom(fen, from, to) {
@@ -282,6 +286,29 @@ function pinsFrom(fen, from, to) {
   const bishop = chess.remove(from);
   chess.put(bishop, to);
   return findLineTactics(chess.fen(), bishop.color).some((t) => t.from === to && t.kind === 'pin');
+}
+
+/**
+ * Material the move ends up losing along the engine line, compared with the best move, when the
+ * eval confirms it (0 otherwise).
+ */
+function lostMaterial(c) {
+  const lost = -delta(c.fen, [c.move.lan, ...c.replyPv], c.move.color);
+  const bestLost = c.bestPv.length ? -delta(c.fen, c.bestPv, c.move.color) : lost;
+  if (lost < 1 || lost - bestLost < 1) return 0;
+  const drop = cpDrop(c.bestEval, c.afterEval, c.move.color);
+  if (drop !== null && drop < (lost - bestLost) * CP_PER_POINT) return 0;
+  return lost;
+}
+
+/**
+ * Points of material the move gives away according to the engine lines (0 when none).
+ * @param {{ fen: string, uci: string, before?: object, after?: object }} p
+ * @returns {number}
+ */
+export function materialLoss({ fen, uci, before, after }) {
+  const c = context({ fen, uci, me: 'w', before, after });
+  return c ? lostMaterial(c) : 0;
 }
 
 // --- Detectors: each returns { text, arrows?, squares? } or null. -------------------------
@@ -330,11 +357,8 @@ const BAD = {
   },
 
   losesMaterial(c) {
-    const lost = -delta(c.fen, [c.move.lan, ...c.replyPv], c.move.color);
-    const bestLost = c.bestPv.length ? -delta(c.fen, c.bestPv, c.move.color) : lost;
-    if (lost < 1 || lost - bestLost < 1) return null;
-    const drop = cpDrop(c.bestEval, c.afterEval, c.move.color);
-    if (drop !== null && drop < (lost - bestLost) * CP_PER_POINT) return null;
+    const lost = lostMaterial(c);
+    if (!lost) return null;
     const reply = firstReply(c);
     return {
       text: say(c, `Vous allez finir par perdre ${materialFr(lost)}.`, `Votre adversaire va finir par perdre ${materialFr(lost)}.`),
@@ -541,25 +565,31 @@ const GOOD = {
     const guarded = Object.entries(c.safetyAfter)
       .filter(([sq, info]) => sq !== c.move.to && info.color === c.move.color && info.type !== 'k'
         && info.attackers.length > 0 && info.defenders.some((d) => d.square === c.move.to)
-        && info.defenders.length > info.attackers.length
+        && !info.inDanger && info.defenders.length >= info.attackers.length
         && c.safetyBefore[sq] && needsHelp(c.safetyBefore[sq])
         && !c.safetyBefore[sq].defenders.some((d) => d.square === c.move.from))
       .sort(([, x], [, y]) => VALUES[y.type] - VALUES[x.type])[0];
     if (!guarded) return null;
     const [sq, info] = guarded;
     const name = pieceName(info.type, info.color, c.me, true);
+    const attacker = [...info.attackers].sort((x, y) => VALUES[x.type] - VALUES[y.type])[0];
     return {
       text: say(c, `Ce coup protège ${name}.`, `Votre adversaire protège ${name}.`),
-      arrows: [{ from: c.move.to, to: sq, color: COLORS.idea }],
+      arrows: [
+        { from: c.move.to, to: sq, color: COLORS.idea },
+        { from: attacker.square, to: sq, color: info.color === c.me ? COLORS.danger : COLORS.idea },
+      ],
     };
   },
 
   /**
-   * A pawn move that opens a diagonal for a bishop. The arrow points to a square where the bishop
-   * would pin something, else to the square the pawn left.
+   * A pawn move that opens a diagonal for a bishop (the pawn not being en prise). The arrow points to
+   * a square where the bishop would pin something, else to the square the pawn left.
    */
   opensLine(c) {
     if (c.move.piece !== 'p') return null;
+    // A pawn that can be taken at once starts a fight in the centre: that is the point, not the bishop.
+    if (c.safetyAfter[c.move.to].attackers.length) return null;
     const before = new Chess(c.fen);
     for (const row of c.chess.board()) {
       for (const p of row) {

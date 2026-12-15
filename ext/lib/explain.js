@@ -3,6 +3,7 @@
 // then uses the engine lines and material counts to say why it is good or bad.
 import { Chess } from '../vendor/chess.js';
 import { formatEval } from './classify.js';
+import { delta } from './motifs.js';
 import { findSacrifice } from './sacrifice.js';
 import { pieceSafety } from './safety.js';
 
@@ -52,11 +53,8 @@ function playLine(fen, line, max = LINE_PLIES) {
   return { fens, sans };
 }
 
-/** Material change for `color` at the end of a line (up to LINE_PLIES plies). */
-export function materialDelta(fen, line, color) {
-  const { fens } = playLine(fen, line);
-  return material(fens[fens.length - 1], color) - material(fen, color);
-}
+/** Material change for `color` along a line, read before an exchange the line cuts in the middle. */
+export const materialDelta = (fen, line, color) => delta(fen, line, color, LINE_PLIES);
 
 const MATERIAL_WORDS = { 1: 'un pion', 2: 'deux pions', 3: 'une pièce', 5: 'une tour', 9: 'la dame' };
 
@@ -187,7 +185,7 @@ export function explain({ fen, move, info, before, after }) {
     const sac = findSacrifice(fen, move.uci);
     if (sac) out.verdict.push(`Sacrifice : l’adversaire peut prendre ${piece(sac.piece, sac.square)}, mais ça tourne mal pour lui.`);
   }
-  if (isEngineMove || ['brilliant', 'book'].includes(info.cls) || !bestPv.length) return out;
+  if (isEngineMove || ['brilliant', 'book', 'best'].includes(info.cls) || !bestPv.length) return out;
 
   const best = describeMove(fen, bestPv[0]);
   const bestSan = best ? best.san : bestPv[0];

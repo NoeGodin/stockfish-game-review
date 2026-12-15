@@ -137,7 +137,7 @@
       "e4e5 #3d9be9"
     ],
     "squares": [],
-    "best": "e5 — e5 est mieux (+1.9 au lieu de -0.2)."
+    "best": "e5 — e5 rapporte une pièce (3 pts) de plus."
   },
   {
     "move": "7... exd5",
@@ -306,7 +306,7 @@
       "e7g6 #15781b"
     ],
     "squares": [],
-    "best": "Ng6 — Ng6 rapporte une pièce (3 pts) de plus."
+    "best": "Ng6 — Ng6 est mieux (+1.9 au lieu de +2.8)."
   },
   {
     "move": "16. Nxf6",

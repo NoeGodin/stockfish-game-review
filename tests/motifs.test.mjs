@@ -146,7 +146,7 @@ test('no material-loss claim when the eval barely moves', () => {
 test('protecting only a piece that needed another defender', () => {
   const bc4 = coachComment({ fen: at(16), uci: 'f1c4', me: 'w', cls: 'good', before: cp(120), after: cp(100), ply: 16 });
   assert.equal(bc4.text, 'Ce coup protège votre pion.');
-  assert.deepEqual(bc4.arrows.map((a) => `${a.from}${a.to}`), ['c4d5']);
+  assert.deepEqual(bc4.arrows.map((a) => `${a.from}${a.to}`), ['c4d5', 'e7d5']);
   // 15.Ne4 also guards f2, but the king already holds it against the lone bishop.
   const ne4 = coachComment({ fen: at(28), uci: 'c3e4', me: 'w', cls: 'good', before: cp(240), after: cp(220), ply: 28 });
   assert.equal(ne4, null);

@@ -38,6 +38,7 @@ const GREAT_MIN_WIN = 30; // a "great" move must keep the mover at least this we
 const BRILLIANT_MAX_LOSS = 2; // a brilliant sacrifice must be best or nearly
 const BRILLIANT_MIN_WIN = 50; // ...must not leave the mover worse off
 const BRILLIANT_MAX_WIN_BEFORE = 90; // ...and is not awarded in an already crushing position
+const DECIDED_WIN = 25; // below this win% (about 3 pawns down, or above 100 minus it) a pawn changes little
 
 /** White win percentage (0-100) for a White-POV eval. */
 export function winPercent(evaluation) {
@@ -72,9 +73,11 @@ export function gameAccuracy(accuracies) {
  * @param {boolean} [p.isSacrifice]  the move leaves a piece en prise (see sacrifice.js)
  * @param {boolean} [p.isRecapture]  the move takes back on the square of the opponent's capture
  * @param {number} [p.prevLoss]      win% the opponent's previous move gave away
+ * @param {boolean} [p.losesMaterial] the engine line shows the move giving away material
  */
 export function classifyMove({
   color, played, before, afterEval, isBook, isSacrifice = false, isRecapture = false, prevLoss = 0,
+  losesMaterial = false,
 }) {
   const bestLine = before.lines[0];
   const winBefore = moverWin(bestLine.evaluation, color);
@@ -94,11 +97,17 @@ export function classifyMove({
       && winBefore - moverWin(second.evaluation, color) >= ONLY_MOVE_GAP;
     return { ...base, cls: isOnlyMove ? 'great' : 'best' };
   }
+  // Same score as the engine's move, as shown to the player: just as good.
+  if (formatEval(afterEval) === formatEval(bestLine.evaluation)) return { ...base, cls: 'best' };
   if (prevLoss >= MISS_PREV_LOSS && loss >= MISS_LOSS && loss <= prevLoss + MISS_MARGIN) {
     return { ...base, cls: 'miss' };
   }
   const match = LOSS_THRESHOLDS.find(([limit]) => loss < limit);
-  return { ...base, cls: match ? match[1] : 'blunder' };
+  const cls = match ? match[1] : 'blunder';
+  // Giving away material is never a good move while the game is still open, even when the eval barely moves.
+  const isOpen = winBefore > DECIDED_WIN && winBefore < 100 - DECIDED_WIN;
+  if (losesMaterial && isOpen && ['excellent', 'good'].includes(cls)) return { ...base, cls: 'inaccuracy' };
+  return { ...base, cls };
 }
 
 /** Plain-language reading of a White-POV eval, e.g. "Blancs nettement mieux". */

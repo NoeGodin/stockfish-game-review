@@ -1,7 +1,7 @@
 // What the review shows for each move, without any DOM: grade, coach sentence, arrows, squares.
 // Shared by the analysis page and the snapshot test (tests/review-snapshot.test.mjs).
 import { CLASSES, classifyMove } from './classify.js';
-import { COLORS, coachComment } from './motifs.js';
+import { COLORS, coachComment, materialLoss } from './motifs.js';
 import { findSacrifice } from './sacrifice.js';
 
 export const GOOD_CLASSES = ['brilliant', 'best', 'great', 'book'];
@@ -48,6 +48,9 @@ export function classifyAt({ game, results, isBook, infos }, i) {
     isRecapture: i > 0 && Boolean(game.moves[i].captured) && game.moves[i - 1].captured !== null
       && game.moves[i - 1].to === game.moves[i].to,
     prevLoss: i > 0 && infos[i - 1] ? infos[i - 1].loss : 0,
+    losesMaterial: materialLoss({
+      fen: game.positions[i], uci: game.moves[i].uci, before, after: results[i + 1],
+    }) > 0,
   });
 }
 

@@ -43,8 +43,11 @@ test('describeMove: mentions protecting an attacked piece', () => {
 
 test('materialDelta along a line', () => {
   const g = parsePgn('1. e4 d5');
-  assert.equal(materialDelta(g.positions[2], ['e4d5'], 'w'), 1);
   assert.equal(materialDelta(g.positions[2], ['e4d5', 'd8d5'], 'w'), 0);
+  // A line cut in the middle of an exchange is read before its last capture (d5 can be taken back).
+  assert.equal(materialDelta(g.positions[2], ['e4d5'], 'w'), 0);
+  const f5 = parsePgn('1. e4 f5');
+  assert.equal(materialDelta(f5.positions[2], ['e4f5'], 'w'), 1);
 });
 
 test('explain: blunder hanging the queen', () => {
