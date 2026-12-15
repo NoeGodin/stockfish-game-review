@@ -74,6 +74,9 @@ function arrowElement({ from, to, color }, orientation) {
 }
 
 const ANIM_MS = 200;
+const CHECK_FLASH_MS = 600;
+const WOBBLE_MS = 350;
+const WOBBLE = ['0deg', '-9deg', '8deg', '-5deg', '3deg', '0deg'];
 const MAX_ANIMATED = 4; // more changes than this (jump in the game) = no animation
 
 /** Pairs squares that lost a piece with squares that gained the same piece (nearest first). */
@@ -104,12 +107,17 @@ export function createBoard(container) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 8 8');
   svg.classList.add('board-arrows');
-  container.append(grid, svg);
+  // Kept across renders, so a re-render during the analysis does not cut the check flash short.
+  const flashLayer = document.createElement('div');
+  flashLayer.className = 'board-flash';
+  container.append(grid, flashLayer, svg);
 
   /** safety: optional result of pieceSafety(fen), shows attacker/defender counts. */
   /** highlights: [{ square, color }] coloured squares illustrating the coach comment. */
+  /** flashCheck: the move just played gives check; the checked king's square flashes red and wobbles. */
   function render({
     fen, orientation = 'w', lastMove = null, badge = null, arrows = [], safety = null, highlights = [],
+    flashCheck = false,
   }) {
     const highlightAt = Object.fromEntries(highlights.map((h) => [h.square, h.color]));
     const pieces = fenToPieces(fen);
@@ -161,9 +169,28 @@ export function createBoard(container) {
     if (prevPieces && prevOrientation === orientation && !reduceMotion) {
       animate(pieceMoves(prevPieces, pieces), orientation);
     }
+    if (flashCheck) showCheck(pieces, fen.split(' ')[1], orientation);
     prevPieces = pieces;
     prevOrientation = orientation;
     svg.replaceChildren(...arrows.map((arrow) => arrowElement(arrow, orientation)));
+  }
+
+  function showCheck(pieces, side, orientation) {
+    const king = Object.keys(pieces).find((sq) => pieces[sq] === `${side}K`);
+    if (!king) return;
+    const { x, y } = squareXY(king, orientation);
+    const flash = document.createElement('span');
+    flash.className = 'check-flash';
+    flash.style.left = `${x * 12.5}%`;
+    flash.style.top = `${y * 12.5}%`;
+    flashLayer.append(flash);
+    flash.animate([{ opacity: 0 }, { opacity: 0.85, offset: 0.25 }, { opacity: 0 }], { duration: CHECK_FLASH_MS, easing: 'ease-out' })
+      .finished.then(() => flash.remove(), () => flash.remove());
+    if (reduceMotion) return;
+    const img = grid.querySelector(`[data-square="${king}"] img`);
+    if (img) {
+      img.animate(WOBBLE.map((r) => ({ transform: `rotate(${r})` })), { duration: WOBBLE_MS, delay: ANIM_MS, easing: 'ease-in-out' });
+    }
   }
 
   function animate(moves, orientation) {

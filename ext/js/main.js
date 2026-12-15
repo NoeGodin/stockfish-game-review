@@ -25,6 +25,7 @@ let state = null;
 let engine = null;
 let bookPromise = null;
 let renderQueued = false;
+let shownPly = null; // ply on the board at the previous render: a step forward plays the move's effects
 
 function savedDepth() {
   const v = Number(localStorage.getItem('depth'));
@@ -103,6 +104,9 @@ function render() {
   const view = ply > 0 ? moveView(state, ply, orientation, showBest) : { coach: null, arrows: [], squares: [] };
   const { coach } = view;
   const now = results[ply];
+  const isStepForward = shownPly !== null && ply === shownPly + 1;
+  shownPly = ply;
+  const isCheck = isStepForward && Boolean(last) && /[+#]$/.test(last.san);
   board.render({
     fen,
     orientation,
@@ -111,6 +115,7 @@ function render() {
     highlights: view.squares,
     badge: info && last ? { square: last.to, cls: info.cls } : null,
     safety: $('show-safety').checked ? pieceSafety(fen) : null,
+    flashCheck: isCheck,
   });
   renderComment($('comment'), {
     game, results, infos, opening: state.openingAt[ply], current: ply, showBest, coach, me: orientation,
@@ -208,6 +213,7 @@ function showError(err) {
 async function start(game) {
   const book = await bookPromise;
   const { isBook, openingAt } = computeBook(game, book);
+  shownPly = null;
   state = {
     game,
     isBook,
